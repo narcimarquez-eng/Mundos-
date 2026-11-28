@@ -114,15 +114,26 @@
     { id: 10, nombre: 'Musgo', color: '#3d5c2b' },
     { id: 11, nombre: 'Ceniza', color: '#34302e' },
     { id: 12, nombre: 'Hielo', color: '#b9d9ea' },
-    { id: 13, nombre: 'Baldosa', color: '#b3a48e' }
+    { id: 13, nombre: 'Baldosa', color: '#b3a48e' },
+    // Rocas con foto real (assets/rocas/, las mismas que las rocas 3D): paredes, riscos y cumbres
+    { id: 14, nombre: 'Granito', color: '#8a8580', piedra: 'granito' },
+    { id: 15, nombre: 'Caliza gris', color: '#a3a19c', piedra: 'gris' },
+    { id: 16, nombre: 'Roca con musgo', color: '#6e7357', piedra: 'musgo' },
+    { id: 17, nombre: 'Roca en estratos', color: '#9a8a76', piedra: 'estratos' },
+    { id: 18, nombre: 'Arenisca ocre', color: '#b48a5e', piedra: 'ocre' },
+    { id: 19, nombre: 'Pizarra oscura', color: '#4d4c4f', piedra: 'oscura' }
   ];
+  // Roca de las paredes, riscos y laderas de roca: material de una piedra
+  const MATERIAL_PIEDRA = { granito: 14, gris: 15, musgo: 16, estratos: 17, ocre: 18, oscura: 19 };
+  const ROCAS_PARED = [['auto', 'Según el bioma'], ['mezcla', 'Mezcla de dos (según el bioma)'], ['granito', 'Granito con líquenes'], ['gris', 'Caliza gris'],
+    ['musgo', 'Roca con musgo'], ['estratos', 'Roca en estratos'], ['ocre', 'Arenisca ocre'], ['oscura', 'Pizarra oscura'], ['roca', 'Roca genérica (la de antes)']];
   const BIOMAS = {
-    templado: { nombre: 'Templado', bajo: 5, medio: 1, alto: 4, cima: 6, empinado: 4, agua: '#2f6f8f' },
-    desierto: { nombre: 'Desierto', bajo: 5, medio: 5, alto: 2, cima: 4, empinado: 4, agua: '#2b8a8f' },
-    tropical: { nombre: 'Tropical', bajo: 5, medio: 1, alto: 10, cima: 4, empinado: 4, agua: '#1f9fa8' },
-    nevado: { nombre: 'Nevado', bajo: 9, medio: 6, alto: 6, cima: 12, empinado: 4, agua: '#3d6f86' },
-    volcanico: { nombre: 'Volcánico', bajo: 11, medio: 11, alto: 4, cima: 11, empinado: 4, agua: '#4a5a62' },
-    otono: { nombre: 'Otoñal', bajo: 3, medio: 2, alto: 4, cima: 6, empinado: 4, agua: '#356b7d' }
+    templado: { nombre: 'Templado', rocas: ['granito', 'gris'],  bajo: 5, medio: 1, alto: 4, cima: 6, empinado: 4, agua: '#2f6f8f' },
+    desierto: { nombre: 'Desierto', rocas: ['ocre', 'estratos'],  bajo: 5, medio: 5, alto: 2, cima: 4, empinado: 4, agua: '#2b8a8f', tintePared: [1.22, 0.86, 0.64] },
+    tropical: { nombre: 'Tropical', rocas: ['musgo', 'oscura'],  bajo: 5, medio: 1, alto: 10, cima: 4, empinado: 4, agua: '#1f9fa8', tintePared: [1.05, 0.92, 0.82] },
+    nevado: { nombre: 'Nevado', rocas: ['gris', 'granito'],  bajo: 9, medio: 6, alto: 6, cima: 12, empinado: 4, agua: '#3d6f86' },
+    volcanico: { nombre: 'Volcánico', rocas: ['oscura', 'gris'],  bajo: 11, medio: 11, alto: 4, cima: 11, empinado: 4, agua: '#4a5a62', tintePared: [0.8, 0.74, 0.7] },
+    otono: { nombre: 'Otoñal', rocas: ['estratos', 'musgo'],  bajo: 3, medio: 2, alto: 4, cima: 6, empinado: 4, agua: '#356b7d' }
   };
 
   // ---------------------------------------------------------------------------
@@ -186,10 +197,11 @@
   registrarTipo({ id: 'roca', nombre: 'Roca', icono: '🪨', grupo: 'naturaleza', props: { tam: 3, color: '#7d7a74', forma: 'variada', piedra: 'mezcla' },
     campos: [NUM('tam', 'Tamaño', 0.2, 100), { k: 'forma', n: 'Forma', t: 'sel', op: FORMAS_ROCA }, { k: 'piedra', n: 'Piedra', t: 'sel', op: PIEDRAS }, COLOR('color', 'Tinte')] });
   registrarTipo({ id: 'bosque', nombre: 'Bosque (área)', icono: '🌲', grupo: 'naturaleza', forma: 'area', radioDefecto: 40,
-    props: { radio: 40, especie: 'mixto', densidad: 6, tamano: 1, altoMin: 6, altoMax: 13, rocas: 0.15, sotobosque: 'natural', densidadSoto: 0.6, semilla: 1 },
+    props: { radio: 40, especie: 'mixto', densidad: 6, tamano: 1, altoMin: 6, altoMax: 13, rocas: 0.15, holgura: 0, sotobosque: 'natural', densidadSoto: 0.6, semilla: 1 },
     campos: [NUM('radio', 'Radio', 5, 2000, 1), { k: 'especie', n: 'Especie', t: 'sel', op: ESPECIES }, NUM('densidad', 'Árboles cada 1000 m²', 0.2, 40, 0.2),
       NUM('tamano', 'Tamaño de los árboles con modelo (×)', 0.3, 3, 0.05),
       NUM('altoMin', 'Altura mínima (sencillos)', 1, 60), NUM('altoMax', 'Altura máxima (sencillos)', 1, 60), NUM('rocas', 'Rocas (proporción)', 0, 1, 0.05),
+      NUM('holgura', 'Espacio libre junto a los caminos (m)', 0, 40, 0.5),
       // Sotobosque: lo que crece bajo los árboles (js/pradera.js). «Natural»: hierba de sombra, menos flores y una orla de hierba alta en el borde
       { k: 'sotobosque', n: 'Sotobosque', t: 'sel', op: [['natural', 'Natural (hierba de sombra y orla)'], ['hierba', 'Hierba'], ['hierbaAlta', 'Hierba alta'], ['flores', 'Flores'], ['prado', 'Como el prado de fuera'], ['nada', 'Suelo limpio']] },
       NUM('densidadSoto', 'Densidad del sotobosque', 0, 1, 0.05), NUM('semilla', 'Semilla', 1, 99999, 1)] });
@@ -197,6 +209,11 @@
     props: { radio: 25, cantidad: 30, tamMin: 0.6, tamMax: 4, color: '#7d7a74', forma: 'variada', piedra: 'mezcla', semilla: 1 },
     campos: [NUM('radio', 'Radio', 2, 1000, 1), NUM('cantidad', 'Cantidad', 1, 600, 1), NUM('tamMin', 'Tamaño mínimo', 0.1, 50, 0.1), NUM('tamMax', 'Tamaño máximo', 0.1, 80, 0.1),
       { k: 'forma', n: 'Formas', t: 'sel', op: FORMAS_ROCA }, { k: 'piedra', n: 'Piedra', t: 'sel', op: PIEDRAS }, COLOR('color', 'Tinte'), NUM('semilla', 'Semilla', 1, 99999, 1)] });
+  registrarTipo({ id: 'riscos', nombre: 'Riscos (área)', icono: '🪨', grupo: 'naturaleza', forma: 'area', radioDefecto: 60,
+    props: { radio: 60, cantidad: 12, altoMin: 6, altoMax: 22, piedra: 'auto', pendiente: true, semilla: 1 },
+    campos: [NUM('radio', 'Radio', 5, 2000, 1), NUM('cantidad', 'Riscos', 1, 200, 1), NUM('altoMin', 'Altura mínima (m)', 1, 120, 0.5), NUM('altoMax', 'Altura máxima (m)', 1, 160, 0.5),
+      { k: 'piedra', n: 'Piedra', t: 'sel', op: [['auto', 'La de las paredes del terreno']].concat(PIEDRAS.filter(q => q[0] !== 'mezcla')).concat([['mezcla', 'Mezcla']]) },
+      { k: 'pendiente', n: 'En las laderas empinadas y cumbres', t: 'bool' }, NUM('semilla', 'Semilla', 1, 99999, 1)] });
   registrarTipo({ id: 'lago', nombre: 'Lago (área)', icono: '💧', grupo: 'naturaleza', forma: 'area', radioDefecto: 30,
     props: { radio: 30, nivel: 0, color: '#2f6f8f', excavar: true, forma: 1 },
     campos: [NUM('radio', 'Radio', 3, 2000, 1), NUM('nivel', 'Altura del agua (sobre el suelo del centro)', -20, 20, 0.1), COLOR('color', 'Color del agua'),
@@ -301,7 +318,7 @@
         agua: { activa: false, nivel: 0, color: null },
         bordes: 'cortado' // 'cortado' (se ve el borde) o 'infinito' (suelo que se extiende)
       },
-      ambiente: { hora: 13, niebla: 0.35, nubes: 0.4, cielo: 'auto' },
+      ambiente: { hora: 13, niebla: 0.35, nubes: 0.4, cielo: 'foto' },   // cielo: 'foto' (fotos 360°) o 'procedural'
       caminos: [],
       elementos: [],
       enlaces: { rpgBase: RPG_BASE },
@@ -357,17 +374,36 @@
     const t = esc.terreno, b = BIOMAS[t.bioma] || BIOMAS.templado;
     const h = t.alturas[j * t.res + i];
     const s = pendienteIdx(esc, i, j);
-    if (s > 0.85) return b.empinado;
+    if (s > 0.85) return rocaPared(esc, i, j, b.empinado);
     const agua = t.agua && t.agua.activa ? t.agua.nivel : -Infinity;
     if (h < agua + 1.2) return b.bajo;
     const r = rango || rangoAlturas(esc);
     const base = Math.max(r.min, agua === -Infinity ? r.min : agua);
     const span = Math.max(1, r.max - base);
     const rel = (h - base) / span;
-    if (rel > 0.82 && r.max - base > 40) return b.cima;
-    if (rel > 0.6 && s > 0.45) return b.alto;
+    if (t.cotaNieve != null ? h > t.cotaNieve : (rel > 0.82 && r.max - base > 40)) return b.cima === 4 ? rocaPared(esc, i, j, 4) : b.cima; // cotaNieve: altura fija (opcional)
+    if (rel > 0.6 && s > 0.45) return b.alto === 4 ? rocaPared(esc, i, j, 4) : b.alto;
     return b.medio;
   }
+  // Piedra de las paredes en (i, j) según terreno.rocaPared: 'auto' (la del bioma), 'mezcla' (dos del bioma por manchas
+  // de ~150 m), una piedra concreta o 'roca' (la genérica de antes, material 4)
+  const ruidoRocas = new Map();
+  function piedraPared(esc, x, z) {
+    const t = esc.terreno, b = BIOMAS[t.bioma] || BIOMAS.templado, modo = t.rocaPared || 'auto';
+    if (modo === 'roca') return null;
+    if (MATERIAL_PIEDRA[modo]) return modo;
+    const par = b.rocas || ['granito', 'gris'];
+    if (modo !== 'mezcla') return par[0];
+    const sem = (t.gen && t.gen.semilla) || 1;
+    let N = ruidoRocas.get(sem);
+    if (!N) { N = crearRuido(sem * 131 + 7); ruidoRocas.set(sem, N); }
+    return N.fbm(x / 150, z / 150, 2) > 0.05 ? par[1] : par[0];
+  }
+  function rocaPared(esc, i, j, porDefecto) {
+    const pd = piedraPared(esc, xDe(esc, i), xDe(esc, j));
+    return pd ? MATERIAL_PIEDRA[pd] : porDefecto;
+  }
+
   function materialEn(esc, i, j, rango) {
     const m = esc.terreno.materiales[j * esc.terreno.res + i];
     return m || materialAuto(esc, i, j, rango);
@@ -375,7 +411,98 @@
 
   // Genera las alturas a partir de los parámetros de esc.terreno.gen
   const TIPOS_TERRENO = [['plano', 'Plano'], ['colinas', 'Colinas'], ['montanas', 'Montañas'], ['isla', 'Isla'], ['archipielago', 'Archipiélago'],
-    ['valle', 'Valle'], ['dunas', 'Dunas'], ['mesetas', 'Mesetas (escalones)'], ['canon', 'Cañón'], ['crater', 'Cráter / volcán']];
+    ['valle', 'Valle'], ['dunas', 'Dunas'], ['mesetas', 'Mesetas (escalones)'], ['canon', 'Cañón'], ['crater', 'Cráter / volcán'],
+    ['canones', 'Cañones con repisas'], ['desfiladero', 'Desfiladeros entre montañas'], ['mesas', 'Mesas y agujas de roca'],
+    ['acantilados', 'Costa de acantilados'], ['tepuis', 'Tepuis (mesetas gigantes)']];
+
+  // ---------------------------------------------------------------------------
+  // Relieve llamativo: cañones, desfiladeros, mesas, agujas, acantilados. Todo se mide en metros: el borde de una
+  // forma es la curva donde un ruido vale un umbral, y la distancia a ella sale del valor y del gradiente del ruido,
+  // así las paredes quedan verticales (unos pocos metros) sea cual sea la escala.
+  // ---------------------------------------------------------------------------
+  const suaveEntre = (a, b, x) => suave(clamp((x - a) / (b - a), 0, 1));
+  function hash2(sem, i, j) {
+    let h = (sem ^ Math.imul(i, 0x27D4EB2D) ^ Math.imul(j, 0x165667B1)) >>> 0;
+    h = Math.imul(h ^ (h >>> 15), 0x85EBCA6B); h = Math.imul(h ^ (h >>> 13), 0xC2B2AE35);
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+  }
+  // Distancia (m) con signo a la curva f = umbral; positiva donde f > umbral
+  function distanciaCurva(f, x, z, umbral) {
+    const e = 2, v = f(x, z) - (umbral || 0);
+    const gx = (f(x + e, z) - f(x - e, z)) / (2 * e), gz = (f(x, z + e) - f(x, z - e)) / (2 * e);
+    return v / Math.max(1e-7, Math.hypot(gx, gz));
+  }
+  // Perfil de una pared en escalones: 0 en el fondo (t <= 0) y 1 arriba (t >= 1), con `n` repisas planas
+  function perfilEscalones(t, n) {
+    if (t <= 0) return 0; if (t >= 1) return 1;
+    let s = 0;
+    for (let k = 0; k < n; k++) { const c = (k + 0.5) / n; s += suaveEntre(c - 0.18 / n, c + 0.18 / n, t) / n; }
+    return s;
+  }
+  // Cañón: cauce = ceros de un ruido deformado. Devuelve metros a restar (0..1 de profundidad) en (x, z)
+  function crearCanones(N, escala, opts) {
+    const o = Object.assign({ ancho: 60, repisas: 3, sinuoso: 0.35 }, opts || {});
+    const campo = (x, z) => {
+      const wx = x + N.ruido(x / (escala * 0.6) + 5.2, z / (escala * 0.6) - 1.3) * escala * o.sinuoso;
+      const wz = z + N.ruido(x / (escala * 0.6) - 7.7, z / (escala * 0.6) + 3.1) * escala * o.sinuoso;
+      return N.fbm(wx / escala, wz / escala, 2);
+    };
+    return function profundidad(x, z) {
+      const v = campo(x, z);
+      if (Math.abs(v) > 0.25) return 0;
+      const d = Math.abs(distanciaCurva(campo, x, z, 0));
+      const ancho = o.ancho * (0.75 + 0.5 * (N.ruido(x / (escala * 0.5) + 11, z / (escala * 0.5) - 4) * 0.5 + 0.5));
+      if (d >= ancho) return 0;
+      const t = d / ancho;
+      return 1 - perfilEscalones((t - 0.12) / 0.88, o.repisas);   // fondo plano en el 12 % central
+    };
+  }
+  // Mesas: terrazas de paredes verticales donde un ruido supera varios umbrales (devuelve 0..1, nº de pisos)
+  function crearMesas(N, escala, pisos, umbral0) {
+    const campo = (x, z) => N.fbm(x / escala + 31.7, z / escala - 12.9, 3);
+    return function altura(x, z) {
+      const v = campo(x, z);
+      if (v < umbral0 - 0.05) return 0;
+      const e = 2;
+      const g = Math.max(1e-7, Math.hypot((campo(x + e, z) - campo(x - e, z)) / (2 * e), (campo(x, z + e) - campo(x, z - e)) / (2 * e)));
+      let s = 0;
+      for (let k = 0; k < pisos; k++) {
+        const d = (v - (umbral0 + k * 0.13)) / g;           // metros hacia dentro del piso k
+        s += 0.88 * suaveEntre(-2.5, 2.5, d) + 0.12 * suaveEntre(-30, -2, d);   // pared y talud de derrubios
+      }
+      return s / pisos;
+    };
+  }
+  // Agujas de roca: columnas sueltas, como mucho una por celda. Devuelve la altura de la aguja (m) en (x, z)
+  function crearAgujas(semilla, celda, prob, radio, alto) {
+    return function aguja(x, z, peso) {
+      const i = Math.floor(x / celda), j = Math.floor(z / celda);
+      if (hash2(semilla, i, j) > prob * (peso == null ? 1 : peso)) return 0;
+      const r = radio * (0.7 + 0.6 * hash2(semilla + 1, i, j));
+      const px = (i + 0.2 + 0.6 * hash2(semilla + 2, i, j)) * celda, pz = (j + 0.2 + 0.6 * hash2(semilla + 3, i, j)) * celda;
+      const d = Math.hypot(x - px, z - pz);
+      if (d > r * 2.2) return 0;
+      const H = alto * (0.6 + 0.8 * hash2(semilla + 4, i, j));
+      return H * (0.86 * (1 - suaveEntre(r * 0.8, r, d)) + 0.14 * (1 - suaveEntre(r, r * 2.2, d)));
+    };
+  }
+
+  function formasRelieve(g, N, H, m) {
+    const E = Math.max(10, g.escala || 300), sem = ((g.semilla || 1) * 2654435761) >>> 0;
+    const cosas = {
+      canon: crearCanones(N, E * 1.1, { ancho: clamp(E * 0.16, 18, 220), repisas: 3 }),
+      garganta: crearCanones(N, E * 1.3, { ancho: clamp(E * 0.05, 8, 60), repisas: 1, sinuoso: 0.5 }),
+      mesa: crearMesas(N, E * 0.55, 3, 0.05),
+      tepui: crearMesas(N, E * 0.9, 1, 0.12),
+      aguja: crearAgujas(sem, clamp(E * 0.3, 40, 400), 0.3, clamp(E * 0.025, 5, 30), H * 0.55),
+      farallon: crearAgujas(sem + 7, clamp(E * 0.2, 30, 300), 0.35, clamp(E * 0.02, 5, 22), H * 0.9)
+    };
+    cosas.costa = (x, z) => {
+      const esc1 = 1 / E, f = (a, b) => N.fbm(a * esc1 * 0.8 + 3.3, b * esc1 * 0.8 - 7.1, clamp(g.octavas || 5, 1, 8)) + 0.12 - Math.pow(Math.hypot(a, b) / m, 3) * 0.55;
+      return distanciaCurva(f, x, z, 0);
+    };
+    return cosas;
+  }
 
   function generarTerreno(esc, gen) {
     const t = esc.terreno;
@@ -384,6 +511,7 @@
     const N = crearRuido((g.semilla || 1) * 7919 + 13);
     const esc1 = 1 / Math.max(10, g.escala || 300);
     const H = g.altura == null ? 40 : g.altura, oct = clamp(g.octavas || 5, 1, 8), base = g.base || 0;
+    const formas = formasRelieve(g, N, H, m);
     for (let j = 0; j < r; j++) {
       for (let i = 0; i < r; i++) {
         const x = -m + i * t.tam / (r - 1), z = -m + j * t.tam / (r - 1);
@@ -400,13 +528,87 @@
           case 'dunas': { const w = N.fbm(nx * 0.6, nz * 0.6, 2) * 3; h = (Math.abs(Math.sin(nx * 9 + w + nz * 2.5)) * 0.55 + N.fbm(nx * 1.5, nz * 1.5, oct) * 0.45) * H * 0.5; break; }
           case 'mesetas': { const f = (N.fbm(nx, nz, oct) * 0.5 + 0.5) * H; const st = Math.max(2, H / 6); const k = Math.floor(f / st); const fr = (f - k * st) / st; h = (k + suave(clamp((fr - 0.75) * 4, 0, 1))) * st; break; }
           case 'canon': { const c = 1 - Math.abs(N.fbm(nx * 0.8, nz * 0.8, 3)); const v = Math.pow(c, 10); h = (1 - v) * H + N.fbm(nx * 4, nz * 4, 3) * H * 0.04; break; }
+          case 'canones': {
+            // Altiplano suave cortado por una red de cañones con repisas, y alguna aguja en el fondo
+            const alti = (0.82 + N.fbm(nx * 0.7, nz * 0.7, oct) * 0.18) * H;
+            const p = formas.canon(x, z);
+            h = alti - p * Math.min(H * 0.85, alti - H * 0.04) + formas.aguja(x, z, p > 0.92 ? 1 : 0) + N.fbm(nx * 6, nz * 6, 2) * H * 0.012;
+            break;
+          }
+          case 'desfiladero': {
+            // Montañas de crestas con gargantas estrechas y verticales que las atraviesan
+            const c = N.crestas(nx, nz, oct);
+            const monte = (0.35 + Math.pow(c, 1.4) * 0.65) * H;
+            const p = formas.garganta(x, z);
+            h = monte - p * Math.max(0, monte - H * 0.08);
+            break;
+          }
+          case 'mesas': {
+            const llano = (N.fbm(nx * 1.3, nz * 1.3, oct) * 0.5 + 0.5) * H * 0.12;
+            h = llano + formas.mesa(x, z) * H + formas.aguja(x, z, 1);
+            break;
+          }
+          case 'tepuis': {
+            const llano = (N.fbm(nx, nz, oct) * 0.5 + 0.5) * H * 0.1;
+            const t = formas.tepui(x, z);
+            h = llano + t * H + (t > 0.98 ? N.fbm(nx * 5, nz * 5, 3) * H * 0.03 : 0);
+            break;
+          }
+          case 'acantilados': {
+            // Tierra que cae en vertical al mar (nivel 0): la costa es la curva c = 0 de un ruido
+            const c = N.fbm(nx * 0.8 + 3.3, nz * 0.8 - 7.1, oct) + 0.12 - Math.pow(d, 3) * 0.55;
+            if (c > -0.03) {
+              const dm = formas.costa(x, z);                // metros tierra adentro desde el borde
+              const alto = H * (0.55 + 0.45 * (N.ruido(nx * 1.7 + 9, nz * 1.7) * 0.5 + 0.5));
+              const tierra = alto * (0.9 * suaveEntre(-1.5, 2.5, dm) + 0.1 * suaveEntre(-12, 0, dm)) + Math.max(0, c) * H * 0.6;
+              h = dm < -12 ? -H * 0.12 : tierra - (1 - suaveEntre(-12, -1.5, dm)) * H * 0.12;
+            } else h = -H * 0.12 + c * H * 0.3;
+            h += formas.farallon(x, z, c < 0 ? suaveEntre(-0.14, -0.04, c) : 0);   // farallones solo cerca de la costa
+            break;
+          }
           case 'crater': { const anillo = Math.exp(-Math.pow((d - 0.18) / 0.09, 2)); const cono = Math.max(0, 1 - d * 1.6); h = (cono * 0.75 + anillo * 0.35 - (d < 0.18 ? (0.18 - d) * 2.4 : 0)) * H + N.fbm(nx * 2, nz * 2, oct) * H * 0.08; break; }
           default: h = 0;
         }
         t.alturas[j * r + i] = h + base;
       }
     }
+    if (g.riscos > 0) ponerRiscos(esc, N, g.riscos);
     return esc;
+  }
+
+  // Riscos en las laderas altas y empinadas: bandas de roca con paredes verticales (escalones de la ladera) y
+  // peñascos que asoman. riscos: 0–1. Solo donde ya hay pendiente y altura, así los valles y llanos no cambian.
+  // Riscos en las laderas de un escenario ya hecho (los circuitos diseñados los ponen después de modelar el relieve)
+  function riscosEnLaderas(esc, fuerza, semilla) {
+    ponerRiscos(esc, crearRuido((semilla || (esc.terreno.gen && esc.terreno.gen.semilla) || 1) * 7919 + 13), fuerza);
+  }
+  function ponerRiscos(esc, N, fuerza) {
+    const t = esc.terreno, r = t.res, h = t.alturas, p = paso(esc), m = t.tam / 2;
+    const orig = h.slice();
+    const rg = rangoAlturas(esc), agua = t.agua && t.agua.activa ? t.agua.nivel : rg.min;
+    const span = Math.max(1, rg.max - Math.max(rg.min, agua));
+    const escalon = clamp(span * 0.06, 4, 30);                // alto de cada banda de roca
+    const L = clamp(escalon * 3, 12, 90);                      // tamaño de los peñascos
+    for (let j = 1; j < r - 1; j++) for (let i = 1; i < r - 1; i++) {
+      const k = j * r + i, h0 = orig[k];
+      const dx = (orig[k + 1] - orig[k - 1]) / (2 * p), dz = (orig[k + r] - orig[k - r]) / (2 * p);
+      const s = Math.hypot(dx, dz);
+      const rel = (h0 - Math.max(rg.min, agua)) / span;
+      const x = -m + i * p, z = -m + j * p;
+      // dónde hay riscos: laderas de más de ~25° en la mitad alta, con manchas para que no sea todo igual
+      const mancha = suaveEntre(-0.15, 0.2, N.fbm(x / (L * 6) + 40.3, z / (L * 6) - 17.1, 2));
+      const w = fuerza * suaveEntre(0.35, 0.75, s) * suaveEntre(0.25, 0.55, rel) * mancha;
+      if (w <= 0.001) continue;
+      // escalones: la ladera se rompe en rellanos y paredes (desplazados con ruido para que no sean curvas de nivel)
+      const hd = h0 + N.ruido(x / (L * 1.7) + 7.7, z / (L * 1.7)) * escalon * 0.6;
+      const kk = Math.floor(hd / escalon), fr = hd / escalon - kk;
+      const escal = (kk + suaveEntre(0.68, 0.9, fr)) * escalon - (hd - h0);
+      // peñascos: crestas de un ruido que asoman como bloques de borde vivo
+      const c = 1 - Math.abs(N.ruido(x / L - 3.1, z / L + 9.4));
+      const pena = suaveEntre(0.78, 0.86, c) * escalon * 0.9 + suaveEntre(0.9, 0.97, c) * escalon * 0.6;
+      h[k] = lerp(h0, escal, Math.min(1, w * 1.2)) + pena * w;
+    }
+    olvidarRango(esc);
   }
 
   // ---------------------------------------------------------------------------
@@ -418,7 +620,9 @@
   }
   function caida(d, radio) { if (d >= radio) return 0; return 0.5 * (Math.cos(Math.PI * d / radio) + 1); }
 
-  // op: { modo: 'subir'|'bajar'|'suavizar'|'aplanar'|'ruido'|'nivel', x, z, radio, fuerza (m por aplicación o 0–1), objetivo }
+  // op: { modo: 'subir'|'bajar'|'suavizar'|'aplanar'|'ruido'|'nivel'|'meseta'|'canon'|'terrazas', x, z, radio,
+  //       fuerza (m por aplicación o 0–1), objetivo (altura donde empieza el trazo), alto (m de la meseta o del cañón),
+  //       repisas (escalones de las paredes del cañón), escalon (m de cada terraza) }
   function esculpir(esc, op) {
     const t = esc.terreno, r = t.res, h = t.alturas, p = paso(esc);
     const reg = regionPincel(esc, op.x, op.z, op.radio);
@@ -446,6 +650,30 @@
           }
           case 'aplanar': case 'nivel': h[k] = lerp(h[k], op.objetivo, clamp(f0, 0, 1) * w); break;
           case 'ruido': h[k] += N.ruido(x * 0.08, z * 0.08) * f0 * w; break;
+          case 'meseta': {
+            // Sube hasta objetivo + alto con una pared vertical en el borde del pincel
+            const d = Math.hypot(x - op.x, z - op.z), borde = Math.max(p * 1.2, op.radio * 0.12);
+            const meta = op.objetivo + (op.alto == null ? 15 : op.alto);
+            const pared = 1 - suaveEntre(op.radio - borde, op.radio, d);
+            if (meta > h[k]) h[k] = lerp(h[k], meta, pared * clamp(f0 * 3, 0, 1));
+            break;
+          }
+          case 'canon': {
+            // Excava hasta objetivo − profundidad, con fondo plano y paredes en escalones
+            const d = Math.hypot(x - op.x, z - op.z);
+            const prof = op.alto == null ? 15 : op.alto;
+            const t = d / op.radio;
+            const fondo = op.objetivo - prof * (1 - perfilEscalones((t - 0.3) / 0.7, op.repisas || 2));
+            if (fondo < h[k]) h[k] = lerp(h[k], fondo, clamp(f0 * 3, 0, 1));
+            break;
+          }
+          case 'terrazas': {
+            const st = Math.max(0.5, op.escalon || 6);
+            const kk = Math.floor(h[k] / st), fr = h[k] / st - kk;
+            const meta = (kk + suaveEntre(0.72, 0.95, fr)) * st;
+            h[k] = lerp(h[k], meta, clamp(f0, 0, 1) * w);
+            break;
+          }
         }
       }
     }
@@ -678,11 +906,15 @@
   }
 
   // Ajusta el terreno al camino: lo allana a lo ancho con su rasante y suaviza los taludes.
+  // opts: { margen (m de talud), ventana (muestras de la media móvil de la rasante), pintar,
+  //         perfil(d, y) → y: retoca la rasante a d metros del inicio (cambios de rasante, saltos, terraplenes…),
+  //         respetar(d) → true: deja el terreno como está ahí (p. ej. bajo un puente, donde pasa el río) }
   function ajustarTerrenoACamino(esc, camino, opts) {
     opts = opts || {};
     const mu = muestrearCamino(camino, Math.max(1, paso(esc) * 0.75));
     if (mu.length < 2) return null;
     const ras = rasante(esc, mu, opts.ventana || Math.round(10 / Math.max(1, paso(esc) * 0.75)), camino.cerrado);
+    if (opts.perfil && !esRio(camino)) for (let k = 0; k < ras.length; k++) ras[k] = opts.perfil(mu[k].d, ras[k]);
     const t = esc.terreno, r = t.res, p = paso(esc);
     const rio = esRio(camino), prof = rio ? profundidadRio(camino) : 0;
     let margenK = null;
@@ -717,6 +949,7 @@
       if (bk < 0 || best > lim) continue;
       const mk = margenK ? Math.min(80, margenK[bk]) : margen;
       if (best > medio + mk) continue;
+      if (opts.respetar && opts.respetar(mu[bk].d)) continue;
       const w = best <= medio ? 1 : suave(1 - (best - medio) / mk);
       const k = j * r + i;
       if (rio) {
@@ -909,7 +1142,7 @@
     }
     return nuevos;
   }
-  // Tramos de un camino que van por un puente: [{ d0, d1, alto (altura del tablero en los extremos), rampa }]
+  // Tramos de un camino que van por un puente: [{ d0, d1, alto (altura del tablero en los extremos), rampa, arco }]
   function puentesDeCamino(esc, c) {
     const out = [];
     for (const el of esc.elementos) {
@@ -918,9 +1151,118 @@
       const pr = proyectarEnCamino(c, el.x, el.z);
       if (!pr || pr.dist > c.ancho) continue;
       const L = (el.props.largo || def.vano) / 2;
-      out.push({ d0: pr.d - L, d1: pr.d + L, alto: alturaEn(esc, el.x, el.z) + (el.y || 0) + def.extremo, rampa: Math.max(4, def.extremo * 3) });
+      out.push({
+        d0: pr.d - L, d1: pr.d + L,
+        alto: alturaEn(esc, el.x, el.z) + (el.y || 0) + def.extremo,
+        arco: Math.max(0, def.centro - def.extremo),
+        rampa: Math.max(4, def.extremo * 3)
+      });
     }
     return out;
+  }
+
+  // Terraplenes de los puentes de un camino: sube el terreno del camino antes y después de cada puente hasta la altura
+  // del tablero, con una pendiente suave (como mucho «pendiente», 7 % por defecto). Sin ellos el camino tiene que subir
+  // al tablero en unos pocos metros (una rampa de salto). El terreno bajo el puente (el cauce) no se toca.
+  // opts: los de ajustarTerrenoACamino (su perfil y respetar se combinan con los de los puentes). Sin puentes: null.
+  function terraplenesPuentes(esc, c, opts) {
+    opts = opts || {};
+    const pu = puentesDeCamino(esc, c);
+    if (!pu.length) return null;
+    const mu = muestrearCamino(c, 2), total = mu[mu.length - 1].d;
+    const pend = opts.pendiente || 0.07;
+    const largos = pu.map(b => {
+      const sube = d => { const q = puntoEnD(mu, d, c.cerrado); return Math.max(0, b.alto - alturaEn(esc, q.x, q.z)); };
+      return { b, antes: clamp(sube(b.d0 - 6) / pend, 12, 90), despues: clamp(sube(b.d1 + 6) / pend, 12, 90) };
+    });
+    const dist = (d, a) => { let x = d - a; if (c.cerrado) x = ((x % total) + total * 1.5) % total - total / 2; return x; };
+    const perfil = (d, y) => {
+      if (opts.perfil) y = opts.perfil(d, y);
+      for (const { b, antes, despues } of largos) {
+        const r0 = dist(d, b.d0), r1 = dist(d, b.d1);
+        let f = 0;
+        if (r0 < 0 && r0 > -antes) f = suave(1 + r0 / antes);
+        else if (r1 > 0 && r1 < despues) f = suave(1 - r1 / despues);
+        else if (r0 >= 0 && r1 <= 0) f = 1;
+        if (f > 0) y = Math.max(y, lerp(y, b.alto - 0.1, f));
+      }
+      return y;
+    };
+    const respetar = d => (opts.respetar && opts.respetar(d)) || largos.some(({ b }) => dist(d, b.d0) > -1.5 && dist(d, b.d1) < 1.5);
+    return ajustarTerrenoACamino(esc, c, Object.assign({}, opts, { perfil, respetar }));
+  }
+  function puntoEnD(mu, d, cerrado) {
+    const total = mu[mu.length - 1].d;
+    if (cerrado) d = ((d % total) + total) % total; else d = clamp(d, 0, total);
+    let a = 0, b = mu.length - 1;
+    while (b - a > 1) { const m = (a + b) >> 1; if (mu[m].d < d) a = m; else b = m; }
+    const t = (d - mu[a].d) / Math.max(1e-6, mu[b].d - mu[a].d);
+    return { x: lerp(mu[a].x, mu[b].x, t), z: lerp(mu[a].z, mu[b].z, t) };
+  }
+
+  // Nivel del agua en (x, z) combinando mar/plano global, lagos y riachuelos (-Infinity si está seco)
+  const cacheNivelesRio = new WeakMap();
+  function aguaEn(esc, x, z) {
+    let nivel = -Infinity;
+    const ag = esc.terreno.agua;
+    if (ag && ag.activa) nivel = Math.max(nivel, ag.nivel);
+    for (const el of esc.elementos || []) {
+      if (el.tipo !== 'lago') continue;
+      const r = (el.props && el.props.radio || 30) * 1.25;
+      if (Math.hypot(x - el.x, z - el.z) <= r) {
+        nivel = Math.max(nivel, alturaEn(esc, el.x, el.z) + (el.props && el.props.nivel || 0) + 0.05);
+      }
+    }
+    for (const c of esc.caminos || []) {
+      if (!esRio(c) || !c.puntos || c.puntos.length < 2) continue;
+      let cache = cacheNivelesRio.get(c);
+      const firma = JSON.stringify(c.puntos) + c.ancho;
+      if (!cache || cache.firma !== firma) {
+        const mu = muestrearCamino(c, 2);
+        cache = { firma, mu, niv: nivelesRio(esc, c, mu) };
+        cacheNivelesRio.set(c, cache);
+      }
+      const pr = proyectarEnCamino(c, x, z, cache.mu);
+      if (pr && pr.dist <= c.ancho * 0.72) {
+        let best = 0, bestD = Infinity;
+        for (let k = 0; k < cache.mu.length; k++) {
+          const dd = Math.abs(cache.mu[k].d - pr.d);
+          if (dd < bestD) { bestD = dd; best = k; }
+        }
+        nivel = Math.max(nivel, cache.niv[best]);
+      }
+    }
+    return nivel;
+  }
+
+  // Altura real de conducción en (x, z), teniendo en cuenta la rasante de puentes y rampas
+  function alturaCalzadaEn(esc, x, z) {
+    const yTerreno = alturaEn(esc, x, z);
+    const hit = caminoEn(esc, x, z);
+    if (!hit || esRio(hit.camino)) {
+      return { y: yTerreno, enPuente: false, superficie: null, camino: null, d: 0 };
+    }
+    const puentes = puentesDeCamino(esc, hit.camino);
+    let y = yTerreno, enPuente = false;
+    if (puentes.length) {
+      let mejor = null;
+      for (const b of puentes) {
+        const fuera = hit.d < b.d0 ? b.d0 - hit.d : hit.d > b.d1 ? hit.d - b.d1 : 0;
+        if (fuera > b.rampa) continue;
+        const t = 1 - fuera / b.rampa;
+        const f = t * t * (3 - 2 * t);
+        if (!mejor || f > mejor.f) {
+          const extra = (fuera === 0 && b.d1 > b.d0) ? Math.sin(Math.PI * clamp((hit.d - b.d0) / (b.d1 - b.d0), 0, 1)) * (b.arco || 0) : 0;
+          mejor = { alto: b.alto + extra, f, fuera };
+        }
+      }
+      if (mejor) {
+        const yTab = lerp(yTerreno, mejor.alto + 0.08, mejor.f);
+        if (yTab > y) y = yTab;
+        if (mejor.fuera === 0) enPuente = true;
+      }
+    }
+    return { y, enPuente, superficie: enPuente ? 'piedra' : hit.tipo, camino: hit.camino, d: hit.d };
   }
 
   // --- Salidas del pueblo y caminos del escenario ---
@@ -1214,6 +1556,317 @@
       }
     } });
 
+  // Generador compartido para variantes temáticas de rally pensadas para jugabilidad y calidad visual
+  function construirCircuitoRally(esc, rng, cfg) {
+    if (cfg.agua) esc.terreno.agua = Object.assign({ activa: true, nivel: 0, color: null }, cfg.agua);
+    if (cfg.bordes) esc.terreno.bordes = cfg.bordes;
+    if (cfg.ambiente) Object.assign(esc.ambiente, cfg.ambiente);
+    generarTerreno(esc, cfg.terreno);
+
+    const m = esc.terreno.tam / 2;
+    const R = esc.terreno.tam * (cfg.radioFactor || 0.30);
+    const n = cfg.nPuntos || 16;
+    const N = crearRuido(rng.int(1, 1e6));
+    const pts = [];
+    for (let k = 0; k < n; k++) {
+      const a = k / n * Math.PI * 2;
+      const onda = N.ruido(Math.cos(a) * (cfg.frecForma || 1.4), Math.sin(a) * (cfg.frecForma || 1.4)) * 0.5 + 0.5;
+      const rr = R * (0.68 + (cfg.amplitudForma || 0.46) * onda);
+      let x = Math.cos(a) * rr * (cfg.xFactor || 1.12);
+      let z = Math.sin(a) * rr * (cfg.zFactor || 0.88);
+      if (cfg.elevMinima != null && alturaEn(esc, x, z) < cfg.elevMinima) {
+        // En islas/costa, asegura tierra firme antes de trazar la pista
+        allanarArea(esc, x, z, 28, cfg.elevMinima + 1.4, 34);
+      }
+      pts.push({ x, z });
+    }
+
+    const c = crearCamino(esc, {
+      tipo: cfg.tipoCamino || 'grava',
+      ancho: cfg.ancho || 11,
+      cerrado: true,
+      bordes: Boolean(cfg.bordesCamino),
+      puntos: pts,
+      nombre: cfg.nombreCamino || 'Circuito'
+    });
+    if (cfg.elevMinima != null) {
+      for (const p of muestrearCamino(c, 16)) {
+        if (alturaEn(esc, p.x, p.z) < cfg.elevMinima) {
+          allanarArea(esc, p.x, p.z, 20, cfg.elevMinima + 0.9, 26);
+        }
+      }
+    }
+    ajustarTerrenoACamino(esc, c, { margen: cfg.margen || 13 });
+
+    // Pueblo opcional en el tramo más recto entre 30% y 72%
+    let pueblo = null, hP = 0;
+    if (cfg.pueblo) {
+      const cfgP = cfgPuebloPorDefecto(rng.int(1, 99999), cfg.pueblo.size || 4);
+      Object.assign(cfgP, {
+        style: cfg.pueblo.style || 'european',
+        casas: cfg.pueblo.casas || 'glb',
+        trazado: cfg.pueblo.trazado || 'variado',
+        houseDensity: 90, maxFloors: 2, puestos: false, hasWalls: false, hasRiver: false, hasMagic: false, specialCount: 0,
+        treeDensity: cfg.pueblo.treeDensity ?? 30, relief: 0, rotation: 0
+      });
+      hP = mitadTerrenoPueblo(cfgP);
+      const mu0 = muestrearCamino(c, 2), total0 = mu0[mu0.length - 1].d;
+      let mejor = null;
+      for (let k = 0; k < mu0.length; k++) {
+        const q = mu0[k];
+        if (q.d < total0 * 0.30 || q.d > total0 * 0.72) continue;
+        const A = mu0[Math.max(0, k - 36)], B = mu0[Math.min(mu0.length - 1, k + 36)];
+        const recta = Math.hypot(B.x - A.x, B.z - A.z) / Math.max(1, B.d - A.d);
+        if (!mejor || recta > mejor.recta) mejor = { q, recta };
+      }
+      if (mejor) {
+        pueblo = crearElemento(esc, 'pueblo', Math.round(mejor.q.x), Math.round(mejor.q.z), { nombre: cfg.pueblo.nombre || 'Aldea', nivel: 1, cfg: cfgP });
+        atravesarPueblo(esc, pueblo, c);
+        prepararPueblo(esc, pueblo);
+        ajustarTerrenoACamino(esc, c, { margen: cfg.margen || 13 });
+        prepararPueblo(esc, pueblo);
+      }
+    }
+
+    const mu = muestrearCamino(c, 2), total = mu[mu.length - 1].d;
+    const enD = d => {
+      let k = 0; while (k < mu.length - 1 && mu[k].d < d) k++;
+      const a = mu[Math.max(0, k - 1)], b = mu[Math.min(mu.length - 1, k + 1)];
+      return { x: mu[k].x, z: mu[k].z, rot: Math.atan2(b.x - a.x, b.z - a.z) * 180 / Math.PI };
+    };
+    const s0 = enD(4);
+    crearElemento(esc, 'meta', s0.x, s0.z, { ancho: 16 }).rotY = s0.rot;
+    const pIni = enD(total - 14);
+    crearElemento(esc, 'inicio', pIni.x, pIni.z).rotY = s0.rot;
+
+    const enPueblo = d => {
+      if (!pueblo) return false;
+      const p = enD(d);
+      return dentroTerrenoPueblo(pueblo, p.x, p.z, -20);
+    };
+    for (let k = 1; k <= 5; k++) {
+      let d = total * k / 6;
+      while (enPueblo(d) && d < total - 35) d += 22;
+      const p = enD(d);
+      crearElemento(esc, 'checkpoint', p.x, p.z, { orden: k, ancho: 15, nombre: 'Control ' + k }).rotY = p.rot;
+    }
+
+    const red = v => Math.round(v);
+    for (const tr of (cfg.tramos || [])) {
+      const d0 = red(total * tr.desdeF), d1 = red(total * tr.hastaF);
+      c.tramos.push({ desde: d0, hasta: d1, tipo: tr.tipo });
+      if (tr.barrera) {
+        c.barreras.push({ tipo: tr.barrera, lado: 'ambos', desde: d0, hasta: d1, separacion: 0.9 });
+      }
+    }
+    c.barreras.push(
+      { tipo: cfg.barreraSalida || 'neumaticos', lado: 'ambos', desde: red(total - 38), hasta: 38, separacion: 1.2 },
+      { tipo: 'balas_paja', lado: 'ambos', desde: red(total * 2 / 6 - 16), hasta: red(total * 2 / 6 + 16), separacion: 1.4 },
+      { tipo: 'balas_paja', lado: 'ambos', desde: red(total * 5 / 6 - 16), hasta: red(total * 5 / 6 + 16), separacion: 1.4 },
+      { tipo: 'valla_publi', lado: 'izq', desde: 12, hasta: 34, separacion: 3 }
+    );
+    if (cfg.barreraLateral) {
+      c.barreras.push({ tipo: cfg.barreraLateral, lado: 'ambos', desde: 44, hasta: red(total - 44), separacion: 3.8 });
+    }
+
+    // Riachuelo(s) cruzando la pista en un sector alejado del pueblo (para garantizar puente + vado)
+    let rio = null, rio2 = null;
+    if (cfg.rioDesdeCentro) {
+      // En islas: nacen en el interior alto y bajan hacia el mar cruzando el circuito costero
+      let pico = { x: 0, z: 0, h: alturaEn(esc, 0, 0) };
+      for (let k = 0; k < 40; k++) {
+        const a = k / 40 * Math.PI * 2, x = Math.cos(a) * R * 0.35, z = Math.sin(a) * R * 0.35;
+        const h = alturaEn(esc, x, z);
+        if (h > pico.h) pico = { x, z, h };
+      }
+      const pCruces = [enD(total * 0.18), enD(total * 0.82)];
+      const hacerBrazo = (dest, anchoB, nombreB) => {
+        const dx = dest.x - pico.x, dz = dest.z - pico.z, dl = Math.hypot(dx, dz) || 1;
+        const ux = dx / dl, uz = dz / dl;
+        const bpts = [];
+        for (let k = 0; k <= 6; k++) {
+          const dist = (dl * 1.45) * (k / 6);
+          bpts.push({ x: clamp(pico.x + ux * dist, -m * 0.94, m * 0.94), z: clamp(pico.z + uz * dist, -m * 0.94, m * 0.94) });
+        }
+        const rB = crearCamino(esc, { tipo: 'riachuelo', ancho: anchoB, profundidad: cfg.profundidadRio || 0.7, nombre: nombreB, puntos: bpts });
+        ajustarTerrenoACamino(esc, rB);
+        return rB;
+      };
+      rio = hacerBrazo(pCruces[0], cfg.anchoRio || 5.0, 'Río de la Isla');
+      rio2 = hacerBrazo(pCruces[1], 4.2, 'Arroyo de la Playa');
+    } else {
+      const refRio = enD(total * 0.19);
+      const zR = pueblo ? (pueblo.z > 0 ? -m * 0.28 : m * 0.28) : refRio.z;
+      const N2 = crearRuido(rng.int(1, 1e6));
+      const rpts = [];
+      for (let k = 0; k <= 10; k++) {
+        const x = -m * 0.94 + k * m * 0.188;
+        let z = zR + N2.ruido(k * 0.55, 4.7) * m * 0.14;
+        if (pueblo && Math.hypot(x - pueblo.x, z - pueblo.z) < hP + 28) {
+          z += (z >= pueblo.z ? 1 : -1) * (hP + 32);
+        }
+        rpts.push({ x, z: clamp(z, -m * 0.92, m * 0.92) });
+      }
+      if (alturaEn(esc, rpts[0].x, rpts[0].z) < alturaEn(esc, rpts[rpts.length - 1].x, rpts[rpts.length - 1].z)) rpts.reverse();
+      rio = crearCamino(esc, { tipo: 'riachuelo', ancho: cfg.anchoRio || 5.5, profundidad: cfg.profundidadRio || undefined, nombre: 'Riachuelo', puntos: rpts });
+      ajustarTerrenoACamino(esc, rio);
+    }
+
+    // Lagos evitando la pista, el pueblo y el riachuelo
+    const lagos = [];
+    for (const R of (cfg.radiosLago || [58, 32])) {
+      const s2 = buscarSitio(esc, rng, (x, z) =>
+        Math.abs(x) < m - R * 1.6 && Math.abs(z) < m - R * 1.6 &&
+        distanciaACamino(c, x, z, mu) > R * 1.45 + 22 &&
+        (!pueblo || Math.hypot(x - pueblo.x, z - pueblo.z) > hP + R * 1.45) &&
+        (!rio || distanciaACamino(rio, x, z) > R * 1.45 + 12) &&
+        (!rio2 || distanciaACamino(rio2, x, z) > R * 1.45 + 12) &&
+        (!cfg.agua || alturaEn(esc, x, z) > (cfg.agua.nivel || 0) + 3) &&
+        lagos.every(l => Math.hypot(l.x - x, l.z - z) > (l.props.radio + R) * 1.7), 1200);
+      if (!s2) continue;
+      const lago = crearElemento(esc, 'lago', s2.x, s2.z, { radio: R, nombre: R > 45 ? 'Lago grande' : 'Lago', forma: rng.int(1, 99999) });
+      excavarLago(esc, lago);
+      lagos.push(lago);
+    }
+
+    // Poner puentes dejando el primer cruce como vado natural (si hay >= 2 cruces)
+    const cruces = crucesCaminoRio(esc).filter(cr => cr.camino.id === c.id);
+    const modelosP = cfg.puentes || ['romano', 'madera', 'riotinto'];
+    if (cruces.length >= 2) {
+      ponerPuentes(esc, { modelos: modelosP, vados: 1 });
+    } else if (cruces.length === 1) {
+      ponerPuentes(esc, { modelos: modelosP, vados: 0 });
+    }
+
+    // Bosques y rocas adaptados al bioma
+    const libre = (x, z) =>
+      distanciaACamino(c, x, z, mu) > 42 &&
+      (!pueblo || Math.hypot(x - pueblo.x, z - pueblo.z) > hP + 24) &&
+      (!rio || distanciaACamino(rio, x, z) > 14) &&
+      (!rio2 || distanciaACamino(rio2, x, z) > 14) &&
+      (!cfg.agua || alturaEn(esc, x, z) > (cfg.agua.nivel || 0) + 1.5) &&
+      lagos.every(l => Math.hypot(l.x - x, l.z - z) > l.props.radio * 1.4 + 10);
+
+    for (let k = 0; k < (cfg.numBosques || 14); k++) {
+      const s = buscarSitio(esc, rng, libre);
+      if (s) {
+        crearElemento(esc, 'bosque', s.x, s.z, {
+          radio: rng.int(28, 78),
+          densidad: rng.range(cfg.densidadBosque?.[0] || 4, cfg.densidadBosque?.[1] || 9),
+          especie: rng.pick(cfg.especies || ['mixto'])
+        });
+      }
+    }
+    for (let k = 0; k < (cfg.numRocas || 9); k++) {
+      const s = buscarSitio(esc, rng, (x, z) => {
+        const d = distanciaACamino(c, x, z, mu);
+        return d > 13 && d < 34 && (!pueblo || Math.hypot(x - pueblo.x, z - pueblo.z) > hP) && (!cfg.agua || alturaEn(esc, x, z) > (cfg.agua.nivel || 0) + 1);
+      });
+      if (s) {
+        crearElemento(esc, 'rocas', s.x, s.z, {
+          radio: 11,
+          cantidad: cfg.cantRocas || 8,
+          tamMin: cfg.tamRoca?.[0] || 0.8,
+          tamMax: cfg.tamRoca?.[1] || 2.8,
+          piedra: cfg.piedra || 'mezcla',
+          forma: cfg.formaRoca || 'variada'
+        });
+      }
+    }
+  }
+
+  registrarPlantilla({ id: 'rally_sierra', nombre: 'Rally Sierra Nevada', icono: '❄️',
+    desc: 'Puerto alpino nevado con asfalto, tramos de nieve y grava, aldea nórdica, puentes y vado helado.',
+    tam: 1536, bioma: 'nevado',
+    aplicar(esc, rng) {
+      construirCircuitoRally(esc, rng, {
+        terreno: { tipo: 'colinas', escala: 360, altura: 52, octavas: 5 },
+        ambiente: { hora: 9.1, niebla: 0.24, nubes: 0.45 },
+        tipoCamino: 'asfalto', ancho: 11, bordesCamino: true,
+        tramos: [
+          { desdeF: 0.14, hastaF: 0.30, tipo: 'nieve', barrera: 'guardarrail' },
+          { desdeF: 0.72, hastaF: 0.84, tipo: 'grava' }
+        ],
+        barreraLateral: 'guardarrail',
+        pueblo: { nombre: 'Puerto Blanco', style: 'nordic', casas: 'glb', size: 4, treeDensity: 25 },
+        puentes: ['romano', 'madera'],
+        especies: ['pinsapo', 'abeto'],
+        densidadBosque: [5, 10],
+        piedra: 'gris'
+      });
+    } });
+
+  registrarPlantilla({ id: 'rally_desierto', nombre: 'Rally del Desierto', icono: '🏜',
+    desc: 'Dunas y cañones al atardecer con pista rápida de arena y tierra, oasis, poblado y formaciones de roca ocre.',
+    tam: 1536, bioma: 'desierto',
+    aplicar(esc, rng) {
+      construirCircuitoRally(esc, rng, {
+        terreno: { tipo: 'dunas', escala: 350, altura: 34, octavas: 5 },
+        ambiente: { hora: 17.0, niebla: 0.22, nubes: 0.24 },
+        tipoCamino: 'arena', ancho: 12,
+        amplitudForma: 0.50,
+        tramos: [
+          { desdeF: 0.15, hastaF: 0.32, tipo: 'tierra', barrera: 'balas_paja' },
+          { desdeF: 0.76, hastaF: 0.88, tipo: 'grava' }
+        ],
+        barreraLateral: 'cinta',
+        pueblo: { nombre: 'Oasis Sur', style: 'desert', casas: 'original', size: 4, treeDensity: 20 },
+        puentes: ['madera', 'romano'],
+        radiosLago: [62, 28],
+        especies: ['palmera_datilera', 'cactus'],
+        densidadBosque: [1.5, 4],
+        numBosques: 12,
+        piedra: 'ocre', formaRoca: 'aguja', tamRoca: [1.4, 4.2], cantRocas: 9
+      });
+    } });
+
+  registrarPlantilla({ id: 'rally_otono', nombre: 'Rally Bosque de Otoño', icono: '🍂',
+    desc: 'Tarde dorada entre hayedos y liquidámbares con asfalto rápido, zonas profundas de barro, aldea y puentes.',
+    tam: 1536, bioma: 'otono',
+    aplicar(esc, rng) {
+      construirCircuitoRally(esc, rng, {
+        terreno: { tipo: 'colinas', escala: 390, altura: 42, octavas: 5 },
+        ambiente: { hora: 16.3, niebla: 0.28, nubes: 0.48 },
+        tipoCamino: 'grava', ancho: 11,
+        tramos: [
+          { desdeF: 0.11, hastaF: 0.28, tipo: 'asfalto', barrera: 'guardarrail' },
+          { desdeF: 0.40, hastaF: 0.46, tipo: 'barro' },
+          { desdeF: 0.82, hastaF: 0.89, tipo: 'barro' }
+        ],
+        barreraLateral: 'valla_madera',
+        pueblo: { nombre: 'Valdorado', style: 'european', casas: 'glb', size: 4, treeDensity: 32 },
+        puentes: ['romano', 'madera', 'torreon'],
+        especies: ['liquidambar', 'mixto'],
+        densidadBosque: [6, 11], numBosques: 16,
+        piedra: 'musgo'
+      });
+    } });
+
+  registrarPlantilla({ id: 'rally_costa', nombre: 'Rally Costa Tropical', icono: '🏝',
+    desc: 'Circuito isleño rodeando el mar con asfalto costero, playa de arena, puentes de hierro y palmeras.',
+    tam: 1536, bioma: 'tropical',
+    aplicar(esc, rng) {
+      construirCircuitoRally(esc, rng, {
+        terreno: { tipo: 'isla', escala: 390, altura: 40, octavas: 5, base: -4 },
+        agua: { activa: true, nivel: 0, color: '#1f9fa8' },
+        bordes: 'infinito',
+        ambiente: { hora: 11.2, niebla: 0.16, nubes: 0.34 },
+        tipoCamino: 'asfalto', ancho: 11, bordesCamino: true,
+        radioFactor: 0.25, amplitudForma: 0.28, elevMinima: 4.8, profundidadRio: 0.75, rioDesdeCentro: true,
+        tramos: [
+          { desdeF: 0.16, hastaF: 0.28, tipo: 'arena' },
+          { desdeF: 0.74, hastaF: 0.86, tipo: 'grava', barrera: 'guardarrail' }
+        ],
+        barreraLateral: 'guardarrail',
+        pueblo: { nombre: 'Puerto Palma', style: 'andaluz', casas: 'andaluza', size: 3, treeDensity: 30 },
+        puentes: ['riotinto', 'muelle'],
+        radiosLago: [38],
+        especies: ['palmera_datilera', 'liquidambar'],
+        densidadBosque: [4, 8],
+        piedra: 'granito'
+      });
+    } });
+
   registrarPlantilla({ id: 'plataformas', nombre: 'Plataformas', icono: '🍄', desc: 'Lago con una cadena de plataformas flotantes que suben hasta la meta.',
     tam: 512, bioma: 'tropical',
     aplicar(esc, rng) {
@@ -1249,7 +1902,9 @@
   registrarPlantilla({ id: 'montanas', nombre: 'Cordillera', icono: '🏔', desc: 'Montañas escarpadas con cumbres nevadas y un valle.', tam: 4096, bioma: 'templado',
     aplicar(esc, rng) {
       esc.terreno.agua = { activa: true, nivel: 8, color: null };
-      generarTerreno(esc, { tipo: 'montanas', escala: 1100, altura: 420, octavas: 7 });
+      esc.terreno.rocaPared = 'mezcla';
+      generarTerreno(esc, { tipo: 'montanas', escala: 1100, altura: 420, octavas: 7, riscos: 0.8 });
+      ponerRiscosEnCumbres(esc, rng, 10, 160, 10, 45);
       for (let k = 0; k < 18; k++) { const s = buscarSitio(esc, rng, (x, z) => { const h = alturaEn(esc, x, z); return h > 12 && h < 150; }); if (s) crearElemento(esc, 'bosque', s.x, s.z, { radio: rng.int(60, 160), especie: rng.pick(['pinsapo', 'pino_pinonero']), densidad: rng.range(1.5, 4) }); }
     } });
 
@@ -1267,15 +1922,81 @@
       generarTerreno(esc, { tipo: 'crater', escala: 300, altura: 260, octavas: 5 });
     } });
 
+  // Relieve llamativo: cañones, acantilados, desfiladeros, mesas y tepuis. Piden detalle alto (513², resMin) para que
+  // las paredes queden verticales: con menos puntos serían laderas. El diálogo «Nuevo» lo propone al elegirlas.
+  // Áreas de riscos en las laderas altas y empinadas (los peñascos 3D eligen dentro los sitios más empinados)
+  function ponerRiscosEnCumbres(esc, rng, n, radio, altoMin, altoMax) {
+    const r = rangoAlturas(esc), corte = r.min + (r.max - r.min) * 0.5;
+    const puestos = [];
+    for (let k = 0; k < n; k++) {
+      const s = buscarSitio(esc, rng, (x, z) => alturaEn(esc, x, z) > corte && sobreAgua(esc, x, z, 3)
+        && puestos.every(p => Math.hypot(p.x - x, p.z - z) > radio * 1.5), 400);
+      if (!s) continue;
+      puestos.push(s);
+      crearElemento(esc, 'riscos', s.x, s.z, { radio, cantidad: Math.round(radio / 12), altoMin, altoMax, piedra: 'auto', pendiente: true, semilla: rng.int(1, 99999) });
+    }
+  }
+  function bosquesDonde(esc, rng, n, filtro, props) {
+    for (let k = 0; k < n; k++) { const s = buscarSitio(esc, rng, filtro, 300); if (s) crearElemento(esc, 'bosque', s.x, s.z, props(rng)); }
+  }
+  function llano(esc, x, z, r) {
+    const h0 = alturaEn(esc, x, z);
+    return [[r, 0], [-r, 0], [0, r], [0, -r]].every(([a, b]) => Math.abs(alturaEn(esc, x + a, z + b) - h0) < r * 0.25);
+  }
+  registrarPlantilla({ id: 'gran_canon', nombre: 'Gran Cañón', icono: '🏜', resMin: 513, tam: 2048, bioma: 'desierto',
+    desc: 'Altiplano desértico cortado por cañones de paredes en escalones, con agujas de roca en el fondo.',
+    aplicar(esc, rng) {
+      esc.terreno.cotaNieve = 100000;   // las cimas son del mismo suelo que el llano (no roca ni nieve)
+      generarTerreno(esc, { tipo: 'canones', escala: 650, altura: 120, octavas: 5 });
+      const r = rangoAlturas(esc);
+      bosquesDonde(esc, rng, 10, (x, z) => alturaEn(esc, x, z) > r.max - 30 && llano(esc, x, z, 20), g => ({ radio: g.int(30, 70), especie: 'cactus', densidad: 0.5, rocas: 0.5 }));
+      bosquesDonde(esc, rng, 6, (x, z) => alturaEn(esc, x, z) < r.min + 15 && llano(esc, x, z, 10), g => ({ radio: g.int(15, 30), especie: 'palmera_datilera', densidad: 1.2 }));
+      const v = buscarSitio(esc, rng, (x, z) => alturaEn(esc, x, z) > r.max - 25 && llano(esc, x, z, 15), 400);
+      if (v) crearElemento(esc, 'camara', v.x, v.z, {});
+    } });
+  registrarPlantilla({ id: 'costa_acantilados', nombre: 'Costa de acantilados', icono: '🌊', resMin: 513, tam: 2048, bioma: 'templado',
+    desc: 'Tierra que cae en vertical al mar, calas al pie de las paredes y farallones de roca en el agua.',
+    aplicar(esc, rng) {
+      esc.terreno.agua = { activa: true, nivel: 0, color: null };
+      generarTerreno(esc, { tipo: 'acantilados', escala: 520, altura: 70, octavas: 5 });
+      bosquesDonde(esc, rng, 14, (x, z) => alturaEn(esc, x, z) > 30 && llano(esc, x, z, 25), g => ({ radio: g.int(40, 110), especie: g.pick(['pino_pinonero', 'pinsapo']), densidad: g.range(1.2, 3) }));
+      const v = buscarSitio(esc, rng, (x, z) => { const h = alturaEn(esc, x, z); return h > 25 && [[30, 0], [-30, 0], [0, 30], [0, -30]].some(([a, b]) => alturaEn(esc, x + a, z + b) < 0); }, 2000);
+      if (v) crearElemento(esc, 'camara', v.x, v.z, {});
+    } });
+  registrarPlantilla({ id: 'desfiladeros', nombre: 'Desfiladeros', icono: '⛰', resMin: 513, tam: 2048, bioma: 'templado',
+    desc: 'Montañas con crestas cortadas por gargantas estrechas y profundas de paredes verticales.',
+    aplicar(esc, rng) {
+      esc.terreno.rocaPared = 'mezcla';
+      generarTerreno(esc, { tipo: 'desfiladero', escala: 700, altura: 240, octavas: 6, riscos: 0.7 });
+      ponerRiscosEnCumbres(esc, rng, 8, 90, 6, 26);
+      const r = rangoAlturas(esc);
+      bosquesDonde(esc, rng, 16, (x, z) => alturaEn(esc, x, z) < r.min + (r.max - r.min) * 0.45 && llano(esc, x, z, 20), g => ({ radio: g.int(40, 120), especie: g.pick(['pinsapo', 'liquidambar']), densidad: g.range(1.5, 3.5) }));
+    } });
+  registrarPlantilla({ id: 'valle_mesas', nombre: 'Valle de las mesas', icono: '🗿', resMin: 513, tam: 2048, bioma: 'desierto',
+    desc: 'Llanura roja con mesas de paredes verticales en terrazas y agujas de roca sueltas.',
+    aplicar(esc, rng) {
+      esc.terreno.cotaNieve = 100000;   // las cimas son del mismo suelo que el llano (no roca ni nieve)
+      generarTerreno(esc, { tipo: 'mesas', escala: 600, altura: 70, octavas: 5 });
+      bosquesDonde(esc, rng, 12, (x, z) => alturaEn(esc, x, z) < 12 && llano(esc, x, z, 15), g => ({ radio: g.int(30, 80), especie: 'cactus', densidad: 0.5, rocas: 0.6 }));
+    } });
+  registrarPlantilla({ id: 'tepuis', nombre: 'Tepuis', icono: '🗻', resMin: 513, tam: 4096, bioma: 'tropical',
+    desc: 'Selva con mesetas gigantes de paredes verticales de cientos de metros.',
+    aplicar(esc, rng) {
+      esc.terreno.cotaNieve = 100000;   // las cimas son del mismo suelo que el llano (no roca ni nieve)
+      generarTerreno(esc, { tipo: 'tepuis', escala: 1200, altura: 320, octavas: 5 });
+      bosquesDonde(esc, rng, 24, (x, z) => alturaEn(esc, x, z) < 40 && llano(esc, x, z, 25), g => ({ radio: g.int(60, 160), especie: 'palmera_datilera', densidad: g.range(1.5, 3.5) }));
+    } });
+
   // Crea un escenario a partir de una plantilla
   function crear(opts) {
     opts = opts || {};
     const pl = PLANTILLAS[opts.plantilla || 'vacio'] || PLANTILLAS.vacio;
     const semilla = opts.semilla || Math.floor(Math.random() * 99999) + 1;
-    const esc = crearVacio(Object.assign({}, opts, { semilla, tam: opts.tam || pl.tam || 1024, bioma: opts.bioma || pl.bioma || 'templado', plantilla: pl.id }));
+    const res = opts.res || pl.resMin;   // pl.resMin: detalle que la plantilla pide si no se elige otro
+    const esc = crearVacio(Object.assign({}, opts, { res, semilla, tam: opts.tam || pl.tam || 1024, bioma: opts.bioma || pl.bioma || 'templado', plantilla: pl.id }));
     esc.terreno.gen.semilla = semilla;
     pl.aplicar(esc, crearAzar(semilla * 31 + 7));
-    if (opts.nombre) esc.nombre = opts.nombre; else esc.nombre = pl.nombre + ' ' + semilla;
+    if (opts.nombre) esc.nombre = opts.nombre; else esc.nombre = pl.disenado ? pl.nombre : pl.nombre + ' ' + semilla; // los diseñados no dependen de la semilla
     return esc;
   }
 
@@ -1346,7 +2067,7 @@
   }
 
   const API = {
-    FORMATO, VERSION, RPG_BASE, MATERIALES, BIOMAS, TIPOS, GRUPOS, PLANTILLAS, TIPOS_TERRENO, TIPOS_CAMINO, ESPECIES, ESTILOS_PUEBLO, ARBOLES_GLB, MEZCLA_BIOMA, registrarArbolGlb,
+    FORMATO, VERSION, RPG_BASE, MATERIALES, MATERIAL_PIEDRA, ROCAS_PARED, piedraPared, riscosEnLaderas, perfilEscalones, BIOMAS, TIPOS, GRUPOS, PLANTILLAS, TIPOS_TERRENO, TIPOS_CAMINO, ESPECIES, ESTILOS_PUEBLO, ARBOLES_GLB, MEZCLA_BIOMA, registrarArbolGlb,
     mulberry32, crearAzar, crearRuido, hashTexto, clamp, lerp,
     registrarTipo, registrarPlantilla, leerRuta, escribirRuta, cfgPuebloPorDefecto, radioPueblo,
     crearVacio, crear, generarTerreno, paso, idx, xDe, aRejilla, dentro, alturaEn, sueloEn, pendienteIdx, rangoAlturas, rangoCache, olvidarRango,
@@ -1355,7 +2076,7 @@
     TIPOS_BARRERA, LADOS, largoCamino, enTramo, superficieEn, proyectarEnCamino, caminoEn,
     crearCamino, muestrearCamino, rasante, ajustarTerrenoACamino, materialCamino, distanciaACamino,
     dentroTerrenoPueblo, atravesarPueblo,
-    PUENTES, excavarLago, crucesCaminoRio, ajustarPuenteACamino, ponerPuentes, puentesDeCamino,
+    PUENTES, excavarLago, crucesCaminoRio, ajustarPuenteACamino, ponerPuentes, puentesDeCamino, terraplenesPuentes, puntoEnD, aguaEn, alturaCalzadaEn,
     esRio, profundidadRio, nivelesRio, mitadTerrenoPueblo, puntoSalidaPueblo, anguloLocalPueblo, conectarCaminosPueblo,
     crearElemento, buscarElemento, buscarCamino, quitar, duplicarElemento, radioElemento, prepararPueblo, copiaProfunda,
     serializar, deserializar, remuestrear, bytesABase64, base64ABytes

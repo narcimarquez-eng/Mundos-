@@ -13,6 +13,7 @@ import { Pradera } from './pradera.js';
 import { cargarGeneradorPueblos, construirPueblo, reservasDePueblo } from './pueblos3d.js';
 import { geoRocaForma, materialRoca, piedrasDe, tinteRoca, formaAzar } from './rocas.js';
 import { materialAgua, ponerHondura, EntornoAgua } from './agua.js';
+import { CieloFoto } from './cielo-foto.js';
 import { cargarSuelos, crearMezcla, actualizarMezcla, materialTerreno, materialCamino, escalaCamino, uvEnMetros } from './suelos.js';
 
 const E = window.Escenario;
@@ -188,7 +189,7 @@ function texturaTexto(texto, fondo, color) {
 
 const BLANCO_SUELO = new THREE.Color(1.02, 1.02, 1.0);
 const COLOR_VEG = { hierba: new THREE.Color('#8fe04a'), trigo: new THREE.Color('#f0c43a'), flores: new THREE.Color('#ef5fae'), hierbaAlta: new THREE.Color('#2f8f3a'), bambu: new THREE.Color('#b6ef6a') };
-const COLOR_AREA = { pueblo: '#f5c542', zona: '#e74c3c', bosque: '#2ecc71', rocas: '#95a5a6', lago: '#3498db' };
+const COLOR_AREA = { pueblo: '#f5c542', zona: '#e74c3c', bosque: '#2ecc71', rocas: '#95a5a6', riscos: '#c08a52', lago: '#3498db' };
 const COLOR_ZONA = { caza: '#e67e22', elite: '#9b59b6', jefe: '#c0392b', pvp: '#e84393', segura: '#2ecc71', arena: '#3498db' };
 
 // ---------------------------------------------------------------------------
@@ -246,13 +247,14 @@ function dispersar(el, ctx, cantidad, crearInstancias) {
   const pts = [];
   const agua = esc.terreno.agua.activa ? esc.terreno.agua.nivel : -Infinity;
   const caminos = ctx.muestrasCaminos();
+  const holgura = el.props.holgura || 0; // metros libres de más a los lados de los caminos (bosques junto a la pista)
   for (let k = 0; k < cantidad * 3 && pts.length < cantidad; k++) {
     const a = rng.next() * Math.PI * 2, d = Math.sqrt(rng.next()) * r;
     const x = el.x + Math.cos(a) * d, z = el.z + Math.sin(a) * d;
     if (!E.dentro(esc, x, z)) continue;
     const h = E.alturaEn(esc, x, z);
     if (h < agua + 0.6) continue;
-    if (caminos.some(c => c.cerca(x, z))) continue;
+    if (caminos.some(c => c.cerca(x, z, holgura))) continue;
     pts.push({ x, z, y: h, s: rng.next(), rot: rng.next() * Math.PI * 2, v: rng.next() });
   }
   return crearInstancias(pts, rng);
@@ -329,6 +331,89 @@ registrarDibujo('rocas', (el, ctx) => {
   const p = el.props;
   const g = dispersar(el, ctx, Math.min(2000, p.cantidad | 0), pts => instanciasRocas(pts, el, ctx, p.tamMin, p.tamMax, p.color, { forma: p.forma, piedra: p.piedra, semilla: p.semilla }));
   g.userData.sinEscala = true; return g;
+});
+// Riscos: peñascos de roca con foto real que asoman de las laderas empinadas y las cumbres. Cada risco es una
+// aguja o un bloque grande, unas lajas apoyadas alrededor y derrubios ladera abajo, de la misma piedra.
+function alturaGeo(geo) { if (!geo.boundingBox) geo.computeBoundingBox(); return Math.max(0.3, geo.boundingBox.max.y); }
+registrarDibujo('riscos', (el, ctx) => {
+  const p = el.props, esc = ctx.esc, rng = E.crearAzar((p.semilla || 1) * 7 + 3);
+  const agua = esc.terreno.agua.activa ? esc.terreno.agua.nivel : -Infinity;
+  const caminos = ctx.muestrasCaminos();
+  const pend = (x, z) => { const e = 2; return Math.hypot(E.alturaEn(esc, x + e, z) - E.alturaEn(esc, x - e, z), E.alturaEn(esc, x, z + e) - E.alturaEn(esc, x, z - e)) / (2 * e); };
+  // candidatos: en «laderas y cumbres» se quedan los más empinados y altos
+  const cand = [];
+  const n = Math.max(1, Math.min(200, p.cantidad | 0));
+  for (let k = 0; k < n * 14; k++) {
+    const a = rng.next() * Math.PI * 2, d = Math.sqrt(rng.next()) * p.radio;
+    const x = el.x + Math.cos(a) * d, z = el.z + Math.sin(a) * d;
+    if (!E.dentro(esc, x, z)) continue;
+    const y = E.alturaEn(esc, x, z);
+    if (y < agua + 1) continue;
+    if (caminos.some(c => c.cerca(x, z, p.altoMax * 0.4 + 3))) continue;
+    cand.push({ x, z, y, s: pend(x, z), v: rng.next() });
+  }
+  if (p.pendiente !== false) {
+    const ys = cand.map(c => c.y), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    cand.forEach(c => { c.nota = Math.min(1.5, c.s) + 0.6 * (c.y - y0) / Math.max(1, y1 - y0) + c.v * 0.25; });
+    cand.sort((a, b) => b.nota - a.nota);
+  }
+  const elegidos = [], sep = Math.max(4, (p.altoMin + p.altoMax) * 0.45);
+  for (const c of cand) {
+    if (elegidos.length >= n) break;
+    if (elegidos.some(o => Math.hypot(o.x - c.x, o.z - c.z) < sep)) continue;
+    elegidos.push(c);
+  }
+  const mezcla = piedrasDe('mezcla', p.semilla || 1);
+  const piedraDe = (x, z) => p.piedra === 'mezcla' ? mezcla[Math.floor(rng.next() * mezcla.length)]
+    : p.piedra && p.piedra !== 'auto' ? p.piedra : (E.piedraPared(esc, x, z) || 'granito');
+  // piezas: { forma, variante, piedra, x, y, z, alto, ancho, giro, incl: [x, z] }
+  const piezas = [];
+  const suelo = (x, z, r) => Math.min(E.alturaEn(esc, x, z), E.alturaEn(esc, x + r, z), E.alturaEn(esc, x - r, z), E.alturaEn(esc, x, z + r), E.alturaEn(esc, x, z - r));
+  for (const c of elegidos) {
+    const H = p.altoMin + (p.altoMax - p.altoMin) * Math.pow(rng.next(), 0.7);
+    const piedra = piedraDe(c.x, c.z);
+    // ladera abajo
+    const e = 2, gx = E.alturaEn(esc, c.x + e, c.z) - E.alturaEn(esc, c.x - e, c.z), gz = E.alturaEn(esc, c.x, c.z + e) - E.alturaEn(esc, c.x, c.z - e);
+    const gl = Math.hypot(gx, gz) || 1, bx = -gx / gl, bz = -gz / gl;
+    const ancho = H * (0.3 + rng.next() * 0.18);
+    const principal = rng.next() < 0.75 ? 'risco' : 'bloque';
+    piezas.push({ forma: principal, variante: Math.floor(rng.next() * 2), piedra, x: c.x, z: c.z, y: suelo(c.x, c.z, ancho * 0.5), alto: H, ancho, giro: rng.next() * Math.PI * 2, incl: [bx * 0.1, bz * 0.1] });
+    const nLajas = 2 + Math.floor(rng.next() * 3);
+    for (let k = 0; k < nLajas; k++) {
+      const a = rng.next() * Math.PI * 2, d = ancho * (0.55 + rng.next() * 0.6);
+      const x = c.x + Math.cos(a) * d, z = c.z + Math.sin(a) * d, h = H * (0.3 + rng.next() * 0.4), w = h * (0.5 + rng.next() * 0.35);
+      piezas.push({ forma: rng.next() < 0.45 ? 'risco' : rng.next() < 0.5 ? 'partida' : 'bloque', variante: Math.floor(rng.next() * 2), piedra, x, z, y: suelo(x, z, w * 0.5), alto: h, ancho: w,
+        giro: rng.next() * Math.PI * 2, incl: [Math.cos(a) * 0.22, Math.sin(a) * 0.22] });
+    }
+    const nCantos = 3 + Math.floor(rng.next() * 5);
+    for (let k = 0; k < nCantos; k++) {
+      const d = ancho * (1.2 + rng.next() * 2.2), lat = (rng.next() - 0.5) * ancho * 2;
+      const x = c.x + bx * d - bz * lat, z = c.z + bz * d + bx * lat, h = H * (0.05 + rng.next() * 0.08);
+      piezas.push({ forma: rng.next() < 0.5 ? 'canto' : 'losa', variante: Math.floor(rng.next() * 2), piedra, x, z, y: E.alturaEn(esc, x, z), alto: h, ancho: h * 1.6, giro: rng.next() * Math.PI * 2, incl: [0.15, 0.1] });
+    }
+  }
+  const g = new THREE.Group();
+  const grupos = new Map();
+  for (const q of piezas) { const k = q.forma + q.variante + q.piedra; if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(q); }
+  const m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), s3 = new THREE.Vector3(), p3 = new THREE.Vector3(), eu = new THREE.Euler(), col = new THREE.Color();
+  for (const lista of grupos.values()) {
+    const { forma, variante, piedra } = lista[0];
+    const geo = geoRocaForma(forma, variante), hg = alturaGeo(geo);
+    if (!geo.boundingBox) geo.computeBoundingBox();
+    const ag = Math.max(0.3, geo.boundingBox.max.x - geo.boundingBox.min.x);
+    const im = new THREE.InstancedMesh(geo, materialRoca(piedra, 3.2), lista.length);
+    lista.forEach((q, k) => {
+      eu.set(q.incl[1], q.giro, -q.incl[0]);
+      p3.set(q.x - el.x, q.y - ctx.baseY, q.z - el.z); q4.setFromEuler(eu);
+      s3.set(q.ancho / ag, q.alto / hg, q.ancho / ag * (0.8 + ((k * 0.37) % 0.3)));
+      im.setMatrixAt(k, m4.compose(p3, q4, s3));
+      col.setScalar(0.88 + ((k * 0.618) % 1) * 0.2); im.setColorAt(k, col);
+    });
+    im.castShadow = true; im.receiveShadow = true; im.computeBoundingSphere();
+    g.add(im);
+  }
+  g.userData.sinEscala = true;
+  return g;
 });
 registrarDibujo('lago', (el, ctx) => {
   const p = el.props;
@@ -751,11 +836,16 @@ export class Escena3D {
     const u = this.cielo.material.uniforms;
     u.turbidity.value = 2; u.rayleigh.value = 0.9; u.mieCoefficient.value = 0.004; u.mieDirectionalG.value = 0.8;
     this.scene.add(this.cielo);
+    // Cielo con fotos 360° de nubes reales (por defecto); 'procedural' deja el Sky de three.js con sus nubes
+    this.cieloFoto = new CieloFoto(this.o.rutaCielos);
+    this.cieloFoto.malla.visible = false;
+    this.scene.add(this.cieloFoto.malla);
+    this.modoCielo = 'foto';
     this.sol = new THREE.DirectionalLight('#fff4e0', 2.4);
     this.sol.castShadow = this.o.calidad !== 'baja';
     const sm = this.o.calidad === 'alta' ? 4096 : 2048;
     this.sol.shadow.mapSize.set(sm, sm);
-    this.sol.shadow.bias = -0.0004; this.sol.shadow.normalBias = 0.6;
+    this.sol.shadow.bias = -0.0003; this.sol.shadow.normalBias = 0.45; this.sol.shadow.radius = 2.5;
     this.scene.add(this.sol, this.sol.target);
     this.hemi = new THREE.HemisphereLight('#cfe3ff', '#5a5040', 0.9);
     this.scene.add(this.hemi);
@@ -780,12 +870,44 @@ export class Escena3D {
     this._entornoPendiente = true;
     if (this.matsAgua) for (const m of this.matsAgua) m.envMapIntensity = 0.12 + 0.22 * dia;
     this.hemi.color.set('#cfe3ff').lerp(new THREE.Color('#33406a'), 1 - dia);
-    const niebla = new THREE.Color('#bcd3e6').lerp(new THREE.Color('#e6a77a'), ocaso).lerp(new THREE.Color('#0c1220'), 1 - dia);
+    const bioma = this.esc && this.esc.terreno && this.esc.terreno.bioma;
+    const sueloHemi = bioma === 'nevado' ? '#9bb2c9' : bioma === 'desierto' ? '#8f724d' : bioma === 'otono' ? '#7a5c3c' : bioma === 'volcanico' ? '#494240' : '#4f6443';
+    this.hemi.groundColor.set(sueloHemi).lerp(new THREE.Color('#161b26'), 1 - dia);
+    const nieblaDia = bioma === 'desierto' ? '#dfd0b8' : bioma === 'nevado' ? '#cfdeec' : bioma === 'otono' ? '#d4c8b4' : '#bcd3e6';
+    const niebla = new THREE.Color(nieblaDia).lerp(new THREE.Color('#e6a77a'), ocaso).lerp(new THREE.Color('#0c1220'), 1 - dia);
     this.scene.fog.color.copy(niebla);
     this.scene.background = niebla.clone();
-    this.cielo.visible = dia > 0.02;
+    this._dia = dia; this._ocaso = ocaso;
+    if (this._ajustarLuzCielo) this._ajustarLuzCielo();
+    this.cieloFoto.ajustar(dia, ocaso, sun, niebla);
+    this._mostrarCielo();
     this.renderer.toneMappingExposure = 0.3 + 0.25 * dia;
     this._colocarSol();
+  }
+  // modo: 'foto' (fotos 360°, también 'auto' y por defecto) o 'procedural' (Sky de three.js con nubes calculadas)
+  setCielo(modo) {
+    this.modoCielo = modo === 'procedural' ? 'procedural' : 'foto';
+    if (this.modoCielo === 'foto') this.cieloFoto.cargar(() => { this._entornoPendiente = true; if (this.entornoAgua) this.entornoAgua.ultima = null; });
+    this._mostrarCielo();
+    this._entornoPendiente = true;
+  }
+  _mostrarCielo() {
+    const foto = this.modoCielo === 'foto';
+    this.cieloFoto.malla.visible = foto;
+    this.cielo.visible = !foto && (this._dia == null ? 1 : this._dia) > 0.02;
+  }
+  // Fuerza de las sombras de nubes (0–1): con el cielo de fotos, siempre algo; con el calculado, según sus nubes; de
+  // noche, nada. ambiente.sombrasNubes (0–1) la escala; false las quita.
+  _sombraNubes() {
+    const a = this.esc && this.esc.ambiente;
+    if (!a || a.sombrasNubes === false || this.o.sombrasNubes === false) return 0;
+    const base = this.modoCielo === 'foto' ? 0.8 : Math.min(1, (a.nubes == null ? 0.4 : a.nubes) * 1.6);
+    return base * (a.sombrasNubes == null ? 1 : +a.sombrasNubes) * (this._dia == null ? 1 : this._dia);
+  }
+  _ajustarLuzCielo() {
+    if (!this.scene.environment) return;
+    const dia = this._dia == null ? 1 : this._dia;
+    this.scene.environmentIntensity = 0.12 + 0.28 * dia;   // el cielo aclara las caras a la sombra sin quemar el resto
   }
   setNubes(n) { // 0–1
     const u = this.cielo.material.uniforms;
@@ -832,6 +954,7 @@ export class Escena3D {
     this.setHora(esc.ambiente.hora);
     this.setNiebla(esc.ambiente.niebla);
     this.setNubes(esc.ambiente.nubes == null ? 0.4 : esc.ambiente.nubes);
+    this.setCielo(esc.ambiente.cielo);
     this.setFoco(0, 0, Math.min(esc.terreno.tam * 0.6, this.o.editor ? 700 : 220));
   }
 
@@ -869,6 +992,7 @@ export class Escena3D {
     const cols = E.MATERIALES.map(m => new THREE.Color(m.color));
     if (!this._ruidoColor || this._ruidoColor.semilla !== t.gen.semilla) { this._ruidoColor = E.crearRuido((t.gen.semilla || 1) + 555); this._ruidoColor.semilla = t.gen.semilla; }
     const N = this._ruidoColor, p = E.paso(esc), m0 = -t.tam / 2;
+    const tinteP = (E.BIOMAS[t.bioma] || {}).tintePared || null;
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
       const k = j * r + i;
       if (!soloColor) pos.setY(k, t.alturas[k]);
@@ -879,6 +1003,11 @@ export class Escena3D {
       const v = (0.94 + ((Math.imul(k, 2654435761) >>> 0) % 1000) / 1000 * 0.12) * (0.92 + mancha * 0.16);
       const calido = Math.max(0, N.ruido(x / 260 + 7, z / 260 - 3)) * 0.12;
       let cr = (c.r + calido * 0.5) * v, cg = (c.g + calido * 0.25) * v, cb = c.b * v;
+      // Paredes del bioma (arenisca roja en el desierto…): tinte sobre la roca de las pendientes fuertes
+      if (tinteP && !t.materiales[k]) {
+        const s = E.pendienteIdx(esc, i, j);
+        if (s > 0.85) { const f = Math.min(1, (s - 0.85) / 0.6); cr *= 1 + (tinteP[0] - 1) * f; cg *= 1 + (tinteP[1] - 1) * f; cb *= 1 + (tinteP[2] - 1) * f; }
+      }
       if (this.verVegetacion) { // en el editor, al pintar vegetación: color de lo que crece encima
         const veg = E.vegetacionEn(esc, x, z);
         if (veg) { const cv = COLOR_VEG[veg.tipo]; const f = 0.25 + 0.6 * veg.d; cr += (cv.r - cr) * f; cg += (cv.g - cg) * f; cb += (cv.b - cb) * f; }
@@ -939,9 +1068,9 @@ export class Escena3D {
       const mu = E.muestrearCamino(c, 3), lim = c.ancho / 2 + 1.5;
       const celdas = new Map();
       for (const m of mu) { const k = Math.floor(m.x / 10) + ',' + Math.floor(m.z / 10); if (!celdas.has(k)) celdas.set(k, []); celdas.get(k).push(m); }
-      return { cerca(x, z) {
-        const cx = Math.floor(x / 10), cz = Math.floor(z / 10);
-        for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const l = celdas.get((cx + a) + ',' + (cz + b)); if (l) for (const m of l) if (Math.hypot(m.x - x, m.z - z) < lim) return true; }
+      return { cerca(x, z, extra) {
+        const cx = Math.floor(x / 10), cz = Math.floor(z / 10), L = lim + (extra || 0), n = Math.ceil(L / 10);
+        for (let a = -n; a <= n; a++) for (let b = -n; b <= n; b++) { const l = celdas.get((cx + a) + ',' + (cz + b)); if (l) for (const m of l) if (Math.hypot(m.x - x, m.z - z) < L) return true; }
         return false;
       },
       // distancia al borde del camino (hasta ~10 m; más allá, 99)
@@ -1210,6 +1339,8 @@ export class Escena3D {
   // ruta: 'local:<id>' (importado, en IndexedDB), 'rpg:<ruta>' (biblioteca del Creador RPG) o una URL
   resolverRuta(ruta) {
     if (ruta.startsWith('rpg:')) return (this.esc.enlaces.rpgBase || E.RPG_BASE).replace(/\/?$/, '/') + ruta.slice(4);
+    const base = this.o.baseAssets != null ? this.o.baseAssets : (globalThis.MUNDOS_ASSETS || '');
+    if (base && !/^(https?:|blob:|data:|local:|\/)/i.test(ruta)) return base + ruta;
     return ruta;
   }
   cargarModelo(ruta) {
@@ -1246,12 +1377,18 @@ export class Escena3D {
     this.reloj += dt;
     if (camara) { this.vegetacion.actualizar(camara, dt); this.pradera.actualizar(camara, dt); this._pueblosCerca(camara, dt); }
     this.tiempoAgua.value += dt;
-    // reflejo del cielo en el agua: se rehace al cambiar la hora (como mucho cada 1,5 s)
-    if (this.matsAgua.length && this._entornoPendiente && this.reloj - (this._tEntorno || -9) > 1.5) {
+    // el cielo hecho mapa de entorno: reflejo del agua y luz ambiente del cielo para el terreno, las rocas y los árboles
+    // (los coches del juego llevan su propio envMap). Se rehace al cambiar la hora (como mucho cada 1,5 s)
+    const luzCielo = this.o.luzCielo !== false;
+    if ((this.matsAgua.length || luzCielo) && this._entornoPendiente && this.reloj - (this._tEntorno || -9) > 1.5) {
       this._entornoPendiente = false; this._tEntorno = this.reloj;
-      const tex = this.entornoAgua.actualizar(this.cielo, this.scene.fog.color);
+      const tex = this.entornoAgua.actualizar(this.cielo, this.scene.fog.color, false, this.modoCielo === 'foto' ? this.cieloFoto : null);
       for (const m of this.matsAgua) { if (!m.envMap) m.needsUpdate = true; m.envMap = tex; }
+      if (luzCielo) { this.scene.environment = tex; this._ajustarLuzCielo(); }
     }
+    // sombras de nubes en el terreno
+    const uT = this.terreno && this.terreno.material && this.terreno.material.userData.u;
+    if (uT && uT.uTiempo) { uT.uTiempo.value = this.reloj; uT.uSombraNubes.value = this._sombraNubes(); }
     if (this.cielo.material.uniforms.time) this.cielo.material.uniforms.time.value = this.reloj;
     for (const m of this.mezcladores) m.update(dt);
     this.gElementos.traverse(o => { if (o.userData.girar) o.rotation.y += dt * 2; });
