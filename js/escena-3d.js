@@ -12,12 +12,13 @@ import { Vegetacion } from './vegetacion.js';
 import { Pradera } from './pradera.js';
 import { cargarGeneradorPueblos, construirPueblo, reservasDePueblo } from './pueblos3d.js';
 import { geoRocaForma, materialRoca, piedrasDe, tinteRoca, formaAzar } from './rocas.js';
-import { materialAgua, ponerHondura, EntornoAgua } from './agua.js';
+import { materialAgua, materialLava, ponerHondura, EntornoAgua } from './agua.js';
 import { CieloFoto } from './cielo-foto.js';
-import { cargarSuelos, crearMezcla, actualizarMezcla, materialTerreno, materialCamino, escalaCamino, uvEnMetros } from './suelos.js';
+import { cargarSuelos, crearMezcla, actualizarMezcla, materialTerreno, materialCamino, escalaCamino, uvEnMetros, CAPAS, CAPA_MATERIAL } from './suelos.js';
 
 const E = window.Escenario;
 const DEG = Math.PI / 180;
+const rutaMundos = r => (typeof r === 'string' && r && !/^([a-z][a-z0-9+.-]*:|\/)/i.test(r) ? (globalThis.MUNDOS_BASE || '') : '') + r; // MUNDOS_BASE: carpeta de esta copia (p. ej. 'vendor/mundos/')
 
 // ---------------------------------------------------------------------------
 // Utilidades de geometría con color por vértice
@@ -217,7 +218,7 @@ registrarDibujo('caja', (el) => { const p = el.props; const m = malla(geoForma(n
 //   'piedra': piedra plana para cruzar el agua · 'madera': tablones (repisas, balsas) · sin estilo: caja de colores
 const TEX_PLAT = {};
 function texPlat(nombre) {
-  if (!TEX_PLAT[nombre]) { const t = new THREE.TextureLoader().load('assets/rocas/' + nombre + '.jpg'); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; TEX_PLAT[nombre] = t; }
+  if (!TEX_PLAT[nombre]) { const t = new THREE.TextureLoader().load(rutaMundos('assets/rocas/' + nombre + '.jpg')); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; TEX_PLAT[nombre] = t; }
   return TEX_PLAT[nombre];
 }
 const GEO_PLAT = {};
@@ -225,6 +226,16 @@ function geoRocaBocaAbajo(forma, v) { // roca con la cara plana arriba (y = 0) y
   const k = forma + v;
   if (!GEO_PLAT[k]) { const g = geoRocaForma(forma, v).clone().rotateX(Math.PI); g.computeBoundingBox(); g.translate(0, -g.boundingBox.max.y, 0); g.computeBoundingBox(); GEO_PLAT[k] = g; }
   return GEO_PLAT[k];
+}
+// Capa de arriba del islote con el suelo del bioma (props.suelo = id de material: 2 hierba seca, 5 arena, 6 nieve,
+// 11 ceniza…): la misma foto que el terreno (celda del atlas). Mientras carga, el color del material.
+const MAT_SUELO_ISLOTE = {};
+function matSueloIslote(id) {
+  if (MAT_SUELO_ISLOTE[id]) return MAT_SUELO_ISLOTE[id];
+  const def = E.MATERIALES.find(m => m.id === +id), m = new THREE.MeshStandardMaterial({ color: def ? def.color : '#7a8a5a', roughness: 0.95 });
+  const capa = CAPAS[CAPA_MATERIAL[id]];
+  if (capa && capa.atlas != null) cargarSuelos().then(s => { m.map = s.atlasCelda(capa.atlas); m.color.set('#ffffff'); m.needsUpdate = true; }).catch(() => {});
+  return (MAT_SUELO_ISLOTE[id] = m);
 }
 function plataformaNatural(el) {
   const p = el.props, g = new THREE.Group(), h = E.hashTexto(el.id), top = p.grosor;
@@ -253,7 +264,7 @@ function plataformaNatural(el) {
     capa.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(capa.attributes.position.count * 3).fill(0.9), 3)); // el material de roca usa color por vértice
     const uv = capa.attributes.uv, pos = capa.attributes.position;
     for (let i = 0; i < pos.count; i++) uv.setXY(i, pos.getX(i) / 2.5, pos.getZ(i) / 2.5);
-    const mc = new THREE.MeshStandardMaterial({ map: texPlat('cesped'), roughness: 0.95 });
+    const mc = p.suelo ? matSueloIslote(p.suelo) : new THREE.MeshStandardMaterial({ map: texPlat('cesped'), roughness: 0.95 });
     const malCapa = new THREE.Mesh(capa, [mc, materialRoca(p.piedra || 'granito')]); // césped arriba, el canto de la misma roca malCapa.castShadow = malCapa.receiveShadow = true;
     g.add(malCapa);
   }
@@ -472,7 +483,7 @@ registrarDibujo('agua', (el, ctx) => {
   const t = (el.rotY || 0) * DEG, c = Math.cos(t), sn = Math.sin(t);
   ponerHondura(geo, ctx.esc, ctx.baseY, (x, z) => ({ x: el.x + x * c + z * sn, z: el.z - x * sn + z * c }));
   const hondo = new THREE.Color(p.color || '#2f6f8f').multiplyScalar(0.45);
-  const m = new THREE.Mesh(geo, ctx.materialAgua({ colorHondo: '#' + hondo.getHexString(), colorSomero: '#4f8a80', hondura: 1.4, flujo: p.corriente ? [0, -1.2 * p.corriente] : undefined, clave: 'agua' + hondo.getHexString() + (p.corriente || 0) }));
+  const m = new THREE.Mesh(geo, p.lava ? ctx.materialLava({ color: p.color, flujo: [0, -0.6 * (p.corriente || 0.2)] }) : ctx.materialAgua({ colorHondo: '#' + hondo.getHexString(), colorSomero: '#4f8a80', hondura: 1.4, flujo: p.corriente ? [0, -1.2 * p.corriente] : undefined, clave: 'agua' + hondo.getHexString() + (p.corriente || 0) }));
   m.receiveShadow = true; m.renderOrder = 2;
   const g = new THREE.Group(); g.add(m); return g;
 });
@@ -487,7 +498,7 @@ registrarDibujo('lago', (el, ctx) => {
   const hp = geo.attributes.aProf; // el anillo de fuera, siempre fuera del agua: así no flota sobre terreno más bajo
   for (let i = 0; i < pos.count; i++) if (Math.hypot(pos.getX(i), pos.getZ(i)) > p.radio * 1.3) hp.setX(i, Math.min(-0.35, hp.getX(i)));
   const hondo = new THREE.Color(p.color || '#2f6f8f').multiplyScalar(0.45);
-  const m = new THREE.Mesh(geo, ctx.materialAgua({ colorHondo: '#' + hondo.getHexString(), colorSomero: '#4f8a80', hondura: 1.6, clave: 'lago' + hondo.getHexString() }));
+  const m = new THREE.Mesh(geo, p.lava ? ctx.materialLava({ color: p.color }) : ctx.materialAgua({ colorHondo: '#' + hondo.getHexString(), colorSomero: '#4f8a80', hondura: 1.6, clave: 'lago' + hondo.getHexString() }));
   m.position.y = (p.nivel || 0) + 0.05; m.receiveShadow = true; m.renderOrder = 2;
   const g = new THREE.Group(); g.add(m); g.userData.sinEscala = true; return g;
 });
@@ -736,7 +747,7 @@ function matFoto(id, color, extra) {
   const T = window.TexturasLib;
   let map = T ? T.textura(THREE, id) : null;
   if (!map) { // grupos que no están en el catálogo de TexturasLib (setos, hierba): se cargan por su ruta
-    map = new THREE.TextureLoader().load('assets/texturas/' + id + '.jpg');
+    map = new THREE.TextureLoader().load(rutaMundos('assets/texturas/' + id + '.jpg'));
     map.wrapS = map.wrapT = THREE.RepeatWrapping; map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
   }
   const m = new THREE.MeshStandardMaterial(Object.assign({ color: map ? color : '#9a8a78', map, roughness: 0.9 }, extra || {}));
@@ -1288,6 +1299,7 @@ export class Escena3D {
       muestrasCaminos: () => self.muestrasCaminos(),
       vegetacion: this.vegetacion, realistas: this.o.arbolesRealistas !== false,
       materialAgua: opts => self.crearMaterialAgua(opts),
+      materialLava: opts => materialLava(Object.assign({ tiempo: self.tiempoAgua }, opts)),
       alCambiar: () => self.o.alCambiar && self.o.alCambiar()
     };
   }
@@ -1400,7 +1412,8 @@ export class Escena3D {
   // ruta: 'local:<id>' (importado, en IndexedDB), 'rpg:<ruta>' (biblioteca del Creador RPG) o una URL
   resolverRuta(ruta) {
     if (ruta.startsWith('rpg:')) return (this.esc.enlaces.rpgBase || E.RPG_BASE).replace(/\/?$/, '/') + ruta.slice(4);
-    const base = this.o.baseAssets != null ? this.o.baseAssets : (globalThis.MUNDOS_ASSETS || '');
+    // base de los .glb relativos: la opción baseAssets, globalThis.MUNDOS_ASSETS (la de antes) o MUNDOS_BASE (la de todo)
+    const base = this.o.baseAssets != null ? this.o.baseAssets : (globalThis.MUNDOS_ASSETS || globalThis.MUNDOS_BASE || '');
     if (base && !/^(https?:|blob:|data:|local:|\/)/i.test(ruta)) return base + ruta;
     return ruta;
   }

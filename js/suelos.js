@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 
 const E = window.Escenario;
+const rutaMundos = r => (typeof r === 'string' && r && !/^([a-z][a-z0-9+.-]*:|\/)/i.test(r) ? (globalThis.MUNDOS_BASE || '') : '') + r; // MUNDOS_BASE: carpeta de esta copia (p. ej. 'vendor/mundos/')
 
 // Fuentes de cada capa: { atlas: celda } o { foto: 'grupo/tNN' }
 export const CAPAS = [
@@ -39,7 +40,7 @@ const ESCALA_TERRENO = 4; // m por repetición en el terreno
 const GANANCIA_ROCA = { granito: 1.0, gris: 1.25, musgo: 1.25, estratos: 1.05, ocre: 1.2, oscura: 1.45 };
 
 function cargarImagen(src) {
-  return new Promise((ok, mal) => { const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => ok(im); im.onerror = () => mal(new Error('No se pudo cargar ' + src)); im.src = src; });
+  return new Promise((ok, mal) => { const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => ok(im); im.onerror = () => mal(new Error('No se pudo cargar ' + src)); im.src = rutaMundos(src); });
 }
 
 let promesa = null;

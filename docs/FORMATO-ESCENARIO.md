@@ -69,7 +69,7 @@ Los puntos son de control: la línea real es una curva Catmull-Rom que pasa por 
 | Tipo | Forma | `props` |
 |---|---|---|
 | `caja` | punto | `ancho, alto, fondo, color` |
-| `plataforma` | punto | `ancho, fondo, grosor, color, borde` (color de la cara de arriba) |
+| `plataforma` | punto | `ancho, fondo, grosor, color, borde` (color de la cara de arriba). Opcionales: `estilo` (`islote`, `piedra`, `madera`; sin él, caja de colores), `piedra` (foto de roca de los islotes y piedras), `suelo` (islote: id de material de la capa de arriba, p. ej. 2 hierba seca, 5 arena, 6 nieve, 11 ceniza; sin él, césped), `textura` |
 | `rampa` | punto | `ancho, alto, largo, color` (sube hacia +z) |
 | `cilindro`, `esfera` | punto | `radio, (alto), color` |
 | `muro` | punto | `largo, alto, grosor, color` (a lo largo de x) |
@@ -77,7 +77,8 @@ Los puntos son de control: la línea real es una curva Catmull-Rom que pasa por 
 | `roca` | punto | `tam, color` |
 | `bosque` | área | `radio, especie` (o `mixto`: mezcla según el bioma), `densidad` (árboles cada 1000 m²), `tamano` (× la altura de los árboles con modelo), `altoMin, altoMax` (árboles sencillos), `rocas, semilla`, `holgura` (m libres de más junto a los caminos) |
 | `rocas` | área | `radio, cantidad, tamMin, tamMax, color, semilla` |
-| `lago` | área | `radio, nivel` (altura del agua sobre el suelo del centro), `color`, `forma` (semilla de la orilla irregular; `Escenario.excavarLago` hace el vaso) |
+| `lago` | área | `radio, nivel` (altura del agua sobre el suelo del centro), `color`, `forma` (semilla de la orilla irregular; `Escenario.excavarLago` hace el vaso), `lava` (opcional: `true` = lava) |
+| `agua` | punto | Lámina rectangular a la altura del elemento: `ancho` (de lado), `largo` (a lo largo de su Z local, `rotY`), `color`, `corriente` (0 = quieta), `lava` (opcional: `true` = lava; para el juego, igual que el agua: caer es caer) |
 | `puente` | punto | `modelo` (`romano`, `torreon`, `madera`, `riotinto`, `muelle`), `largo` y `ancho` (m; 0 = los del modelo), `camino` (id del camino que cruza). Cruza a lo largo de su X local (`rotY`); `Escenario.puentesDeCamino` da los tramos del camino que van por él. |
 | `inicio` | punto | `color`. Salida del jugador, mirando a `rotY`. |
 | `meta` | punto | `ancho, alto`. Arco de meta. |
@@ -121,5 +122,39 @@ Al pulsar «Guardar y volver», el creador escribe `{ sessionId, townId, cfg }` 
 
 ## `juego` (opcional)
 Datos para el juego que genera una plantilla. El nivel de plataformas en el terreno guarda
-`{ tipo: 'plataformas', salto: { largo: 5, alto: 2.4 }, jugable, intentos, problemas, recorrido, desnivel }`:
+`{ tipo: 'plataformas', salto: { largo: 5, alto: 2.4 }, jugable, intentos, problemas, recorrido, desnivel, ruta, saltos, tramos }`:
 el salto para el que está medido el nivel y si ha pasado la comprobación (`Escenario.comprobarNivelPlataformas`).
+Con `Escenario.crear({ plantilla: 'plataformas', semilla, bioma, dificultad, estricto })` se añaden `dificultad` (si se pidió),
+`bioma` (si no es el templado), `estricto: true` y `salto.perdida` (la envolvente, ver abajo) si se usó la comprobación estricta.
+
+Todas las medidas en metros, redondeadas a cm (las direcciones, a milésimas).
+
+**`ruta`**: el eje del recorrido muestreado cada metro, de la salida a la cumbre.
+```jsonc
+{ "s": 37,              // metros desde la salida (el índice en la lista)
+  "x": -200.88, "z": -159,
+  "y": 22.95,           // altura del suelo transitable en el eje; null donde no hay (tajos, agua, el hueco entre pilares)
+  "tx": 0.484, "tz": 0.875 }   // dirección de avance (unitaria). La izquierda es (−tz, tx)
+```
+
+**`saltos`**: cada salto obligatorio, en orden, medido en el plano XZ real (de borde a borde, con el desplazamiento lateral
+de plataformas y pilares).
+```jsonc
+{ "tipo": "poza",       // grieta, abismo, pilares, rio, poza, muro (repisas de la pared) o escalon
+  "desde": { "x": -182.79, "y": 22.95, "z": -134.96 },   // punto de despegue (en el borde) y su altura
+  "hasta": { "x": -180.8, "y": 23.67, "z": -132.22 },    // punto de llegada más cercano (la primera piedra) y su altura
+  "distancia": 3.38,    // horizontal, de borde a borde (= |hasta − desde| en XZ)
+  "subida": 0.72 }      // hasta.y − desde.y (negativa si se baja)
+```
+Los escalones (`escalon`) se suben sin avanzar: `distancia` 0 y `desde`/`hasta` en el mismo punto, al pie del escalón. En la
+pared (`muro`), el primer salto es del suelo a la primera repisa (distancia 0) y el último, de la última repisa a lo alto.
+Las plataformas son las cajas de los elementos `plataforma` (`ancho × fondo` girados `rotY`; la cara de arriba en
+`alturaEn + y + grosor`); los pilares, círculos de radio `r` tallados en el terreno.
+
+**`tramos`**: los trozos del recorrido, en orden: `{ tipo, s0, s1, h0, h1 }` (de `s0` a `s1` m de la ruta; altura del suelo
+al entrar y al salir). `tipo`: `llano`, `rampa`, `escalones`, `grieta`, `abismo`, `pilares`, `rio`, `poza` o `muro`.
+Por ejemplo `{ "tipo": "poza", "s0": 66.54, "s1": 104.27, "h0": 22.95, "h1": 22.95 }`. (Ejemplos de la semilla 7, nevado, dificultad 0,5.)
+
+**Envolvente del salto** (`Escenario.SALTO`): `largo` 5 m en horizontal, `alto` 2,4 m de subida y `perdida` 0,35. Un salto
+que sube `u` m llega a `SALTO.alcance(u) = largo · (1 − perdida · max(0, u) / alto)` (0 si `u > alto`).
+`Escenario.saltoCabe(salto)` dice si un salto de la lista cabe. Con la comprobación estricta, todos caben.

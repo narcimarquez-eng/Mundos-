@@ -1108,6 +1108,7 @@ function fijarTamano(p) {
     t.value = String(p.fijo.tam); r.value = String(p.fijo.res);
   }
   t.disabled = r.disabled = !!(p && p.fijo);
+  $('nv-plataformas').hidden = !(p && p.id === 'plataformas'); // bioma y dificultad del nivel de plataformas
   t.title = r.title = p && p.fijo ? 'Esta plantilla necesita este tamaño y detalle para que sus saltos se puedan pasar' : '';
 }
 $('btn-nuevo').addEventListener('click', () => {
@@ -1123,7 +1124,8 @@ $('nv-crear').addEventListener('click', async ev => {
   ev.preventDefault();
   await guardarYa();
   const tam = parseInt($('nv-tam').value, 10) || undefined, res = parseInt($('nv-res').value, 10), semilla = parseInt($('nv-semilla').value, 10) || undefined;
-  const nuevo = E.crear({ plantilla: plantillaElegida, nombre: $('nv-nombre').value.trim() || undefined, tam, res, semilla });
+  const extra = plantillaElegida === 'plataformas' ? { bioma: $('nv-bioma').value, dificultad: $('nv-dificultad').value === '' ? null : +$('nv-dificultad').value } : {};
+  const nuevo = E.crear(Object.assign({ plantilla: plantillaElegida, nombre: $('nv-nombre').value.trim() || undefined, tam, res, semilla }, extra));
   $('dlg-nuevo').close();
   abrirEscenario(nuevo);
   await guardarYa();

@@ -88,3 +88,140 @@ test('cada semilla da un nivel jugable, pida el tamaño que pida', () => {
   const vuelta = E.deserializar(JSON.parse(JSON.stringify(E.serializar(e)))).escenario;
   assert.ok(vuelta.juego && vuelta.juego.jugable);
 });
+
+// ---------------------------------------------------------------------------
+// Compatibilidad: con las opciones por defecto, la misma semilla da EXACTAMENTE el mismo nivel que antes de añadir
+// bioma, dificultad y la ruta para el juego (huella de alturas, materiales, elementos, caminos, ambiente y juego;
+// sin juego.ruta/saltos/tramos, que son nuevos). Las huellas se sacaron con el código anterior a esos cambios.
+const crypto = require('node:crypto');
+function huella(esc) {
+  const h = crypto.createHash('sha1');
+  h.update(Buffer.from(esc.terreno.alturas.buffer)); h.update(Buffer.from(esc.terreno.materiales.buffer));
+  const t = Object.assign({}, esc.terreno); delete t.alturas; delete t.materiales; delete t.vegetacion;
+  h.update(JSON.stringify(t)); h.update(JSON.stringify(esc.elementos)); h.update(JSON.stringify(esc.caminos)); h.update(JSON.stringify(esc.ambiente));
+  const j = Object.assign({}, esc.juego); delete j.ruta; delete j.saltos; delete j.tramos; h.update(JSON.stringify(j));
+  return h.digest('hex').slice(0, 16);
+}
+const HUELLAS = { 1: 'a2da6961ee91e70f', 7: '258a23c731b835ed', 42: '9382c5fc002129a7', 4242: '9d6d7ec1b0663ce5' };
+test('compatibilidad: por defecto (y con bioma templado) la misma semilla da el mismo nivel de siempre', () => {
+  for (const [sem, h] of Object.entries(HUELLAS)) {
+    // el id fija la semilla de los bosques (sale del id del escenario, que normalmente es al azar)
+    assert.strictEqual(huella(E.crear({ plantilla: 'plataformas', semilla: +sem, id: 'huella' })), h, 'semilla ' + sem);
+    if (sem === '7') {
+      assert.strictEqual(huella(E.crear({ plantilla: 'plataformas', semilla: 7, id: 'huella', bioma: 'templado' })), h, 'templado explícito');
+      assert.strictEqual(huella(E.crear({ plantilla: 'plataformas', semilla: 7, id: 'huella', dificultad: null })), h, 'dificultad null');
+    }
+  }
+});
+
+// Ruta para el juego: formato de esc.juego.ruta / saltos / tramos
+function comprobarRuta(esc) {
+  const j = esc.juego;
+  assert.ok(Array.isArray(j.ruta) && j.ruta.length > 100);
+  j.ruta.forEach((q, i) => {
+    assert.strictEqual(q.s, i);
+    for (const k of ['x', 'z', 'tx', 'tz']) assert.strictEqual(typeof q[k], 'number');
+    assert.ok(q.y === null || typeof q.y === 'number');
+    assert.ok(Math.abs(Math.hypot(q.tx, q.tz) - 1) < 0.01);
+    for (const k of ['x', 'z']) assert.strictEqual(Math.round(q[k] * 100) / 100, q[k], 'redondeo a cm');
+  });
+  assert.ok(j.ruta.filter(q => q.y !== null).length > j.ruta.length * 0.4, 'la ruta tiene suelo (null: tajos y agua)');
+  const TIPOS_SALTO = ['grieta', 'abismo', 'pilares', 'rio', 'poza', 'muro', 'escalon'];
+  for (const sa of j.saltos) {
+    assert.ok(TIPOS_SALTO.includes(sa.tipo), sa.tipo);
+    for (const p of [sa.desde, sa.hasta]) for (const k of ['x', 'y', 'z']) assert.strictEqual(typeof p[k], 'number');
+    assert.ok(sa.distancia >= 0);
+    assert.ok(Math.abs(sa.subida - (sa.hasta.y - sa.desde.y)) < 0.02);
+    // la distancia es la de los dos puntos en el plano XZ
+    assert.ok(Math.abs(Math.hypot(sa.hasta.x - sa.desde.x, sa.hasta.z - sa.desde.z) - sa.distancia) < 0.05, 'distancia = |desde − hasta| en XZ');
+  }
+  let s = 0;
+  for (const tr of j.tramos) { assert.ok(Math.abs(tr.s0 - s) < 0.02 && tr.s1 > tr.s0); s = tr.s1; for (const k of ['h0', 'h1']) assert.strictEqual(typeof tr[k], 'number'); }
+  assert.ok(Math.abs(s - j.recorrido) <= 1);
+  // los tipos de tajo de los tramos tienen sus saltos
+  for (const t of ['grieta', 'abismo', 'pilares', 'rio', 'poza']) if (j.tramos.some(tr => tr.tipo === t)) assert.ok(j.saltos.some(sa => sa.tipo === t), 'faltan saltos de ' + t);
+  assert.ok(JSON.stringify(j).length < 80000, 'esc.juego pequeño');
+}
+test('esc.juego.ruta, saltos y tramos (nivel de siempre)', () => {
+  const esc = E.crear({ plantilla: 'plataformas', semilla: 42 });
+  comprobarRuta(esc);
+  assert.ok(!esc.juego.estricto);
+  assert.deepStrictEqual(esc.juego.salto, { largo: 5, alto: 2.4 });
+});
+
+test('envolvente del salto (SALTO.alcance)', () => {
+  assert.strictEqual(E.SALTO.alcance(0), E.SALTO.largo);
+  assert.strictEqual(E.SALTO.alcance(-3), E.SALTO.largo);
+  assert.ok(Math.abs(E.SALTO.alcance(E.SALTO.alto) - E.SALTO.largo * (1 - E.SALTO.perdida)) < 1e-9);
+  assert.strictEqual(E.SALTO.alcance(E.SALTO.alto + 0.1), 0);
+  assert.ok(E.SALTO.alcance(1) < E.SALTO.alcance(0.5));
+});
+
+// Dificultad y bioma: siempre jugable con la comprobación estricta (unas 20 semillas aquí; las 200 por dificultad y
+// bioma, en test/lento/)
+const BIOMAS = ['templado', 'otono', 'desierto', 'nevado', 'volcanico'];
+test('dificultad 0, 0.5 y 1 con cada bioma: jugable con la comprobación estricta', () => {
+  const medias = {};
+  for (const d of [0, 0.5, 1]) {
+    const dist = [], rec = [];
+    for (let k = 0; k < 7; k++) {
+      const sem = 300 + k * 13 + Math.round(d * 7), bioma = BIOMAS[(k + d * 4) % 5];
+      const esc = E.crear({ plantilla: 'plataformas', semilla: sem, dificultad: d, bioma });
+      const j = esc.juego;
+      assert.ok(j.jugable, `d=${d} ${bioma} semilla ${sem}: ${j.problemas.join(', ')}`);
+      assert.ok(j.estricto && j.dificultad === d && j.salto.perdida === E.SALTO.perdida);
+      for (const sa of j.saltos) {
+        assert.ok(sa.subida <= E.SALTO.alto, 'subida de ' + sa.subida);
+        if (sa.tipo !== 'escalon') assert.ok(sa.distancia <= E.SALTO.alcance(sa.subida) + 1e-6, `${sa.tipo}: ${sa.distancia} m subiendo ${sa.subida} m`);
+      }
+      comprobarRuta(esc);
+      dist.push(...j.saltos.filter(sa => sa.tipo !== 'escalon' && sa.tipo !== 'muro').map(sa => sa.distancia)); rec.push(j.recorrido);
+    }
+    medias[d] = { dist: dist.reduce((a, b) => a + b, 0) / dist.length, rec: rec.reduce((a, b) => a + b, 0) / rec.length };
+  }
+  // escala de forma gradual: huecos y recorrido crecen con la dificultad
+  assert.ok(medias[0].dist < 3 && medias[0].dist < medias[0.5].dist && medias[0.5].dist < medias[1].dist && medias[1].dist > 3.6, JSON.stringify(medias));
+  assert.ok(medias[0].rec < 300 && medias[0].rec < medias[0.5].rec && medias[0.5].rec < medias[1].rec, JSON.stringify(medias));
+});
+
+test('dificultad 0: nivel corto y amable', () => {
+  const esc = E.crear({ plantilla: 'plataformas', semilla: 11, dificultad: 0 });
+  const j = esc.juego;
+  assert.ok(j.jugable);
+  assert.ok(j.recorrido < 300, 'recorrido de ' + j.recorrido);
+  assert.ok(j.saltos.filter(s => s.tipo !== 'escalon').every(s => s.distancia < 3.4), 'huecos cortos');
+  assert.ok(j.tramos.filter(t => t.tipo === 'rio' || t.tipo === 'poza').length === 1, 'un solo bloque de agua');
+  assert.ok(!j.tramos.some(t => t.tipo === 'muro'), 'sin pared');
+});
+
+test('el bioma se nota: suelos, roca, hierba, árboles, agua o lava, pueblo, nieve y ambiente', () => {
+  const de = b => E.crear({ plantilla: 'plataformas', semilla: 21, dificultad: 0.5, bioma: b });
+  const cuenta = (esc, m) => esc.terreno.materiales.reduce((n, v) => n + (v === m), 0);
+  const tem = de('templado'), oto = de('otono'), des = de('desierto'), nev = de('nevado'), vol = de('volcanico');
+  assert.ok(cuenta(tem, 1) > 50000 && cuenta(oto, 2) > 50000 && cuenta(des, 5) > 50000 && cuenta(nev, 6) > 50000 && cuenta(vol, 11) > 50000, 'suelos del bioma');
+  assert.strictEqual(cuenta(des, 1) + cuenta(nev, 1) + cuenta(vol, 1), 0, 'sin hierba pintada fuera del templado');
+  assert.ok(des.terreno.hierbaAuto === 0 && vol.terreno.hierbaAuto === 0 && nev.terreno.hierbaAuto < 0.1 && tem.terreno.hierbaAuto > 0.5);
+  assert.strictEqual(vol.terreno.rocaPared, 'oscura');
+  assert.notStrictEqual(E.piedraPared(des, 0, 0), E.piedraPared(tem, 0, 0), 'roca de las paredes del bioma');
+  const especies = esc => new Set(esc.elementos.filter(e => e.tipo === 'bosque').map(e => e.props.especie));
+  assert.ok([...especies(des)].every(s => ['palmera_datilera', 'cactus', 'seco'].includes(s)), 'palmeras en el desierto');
+  assert.ok([...especies(nev)].every(s => ['pinsapo', 'abeto', 'mixto'].includes(s)), 'pinsapos en la nieve');
+  assert.ok(especies(oto).has('liquidambar'), 'liquidámbar en otoño');
+  // agua del color del bioma; en el volcánico, lava (props.lava) en el río, la poza y los lagos
+  const aguas = esc => esc.elementos.filter(e => e.tipo === 'agua');
+  assert.ok(aguas(vol).length >= 1 && aguas(vol).every(a => a.props.lava === true), 'lava');
+  assert.ok(vol.elementos.filter(e => e.tipo === 'lago').every(l => l.props.lava === true));
+  assert.ok(!vol.caminos.some(c => c.tipo === 'riachuelo'), 'sin río de agua en el volcán');
+  assert.ok(aguas(tem).every(a => !a.props.lava) && aguas(des)[0].props.color !== aguas(tem)[0].props.color);
+  // islotes con la piedra y el suelo del bioma
+  const islotes = esc => esc.elementos.filter(e => e.props && e.props.estilo === 'islote');
+  assert.ok(islotes(nev).every(e => e.props.suelo === 6) && islotes(des).every(e => e.props.suelo === 5 && ['ocre', 'estratos'].includes(e.props.piedra)));
+  assert.ok(islotes(tem).every(e => e.props.suelo === undefined));
+  // pueblo, nieve y ambiente
+  const estilo = esc => esc.elementos.find(e => e.tipo === 'pueblo').props.cfg.style;
+  assert.ok(['desert', 'andaluz'].includes(estilo(des)) && ['nordic', 'dwarven'].includes(estilo(nev)));
+  assert.ok(nev.terreno.cotaNieve < 1000 && tem.terreno.cotaNieve === 100000);
+  assert.ok(des.ambiente.niebla < tem.ambiente.niebla && nev.ambiente.niebla > tem.ambiente.niebla && oto.ambiente.hora > tem.ambiente.hora);
+  assert.strictEqual(vol.juego.bioma, 'volcanico');
+  assert.ok(!tem.juego.bioma);
+});

@@ -3,6 +3,7 @@
 // de la escena (así la luz y las sombras cuadran con las nubes iluminadas). Bajo el horizonte se funde con la niebla.
 // assets/cielos/{dia,atardecer,noche}.webp
 import * as THREE from 'three';
+const rutaMundos = r => (typeof r === 'string' && r && !/^([a-z][a-z0-9+.-]*:|\/)/i.test(r) ? (globalThis.MUNDOS_BASE || '') : '') + r; // MUNDOS_BASE: carpeta de esta copia (p. ej. 'vendor/mundos/')
 
 // Dónde está el sol (o la luna) en cada foto, en coordenada u (0–1) de la panorámica
 const SOL_U = { dia: 0.13, atardecer: 0.9, noche: 0.375 };
@@ -65,7 +66,7 @@ export class CieloFoto {
     if (this._cargando) return; this._cargando = true;
     const cargador = new THREE.TextureLoader();
     const uni = { dia: 'tDia', atardecer: 'tOro', noche: 'tNoche' };
-    FOTOS.forEach(f => cargador.load(this.ruta + f + '.webp', t => {
+    FOTOS.forEach(f => cargador.load(rutaMundos(this.ruta + f + '.webp'), t => {
       t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping;
       t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; // sin mipmaps: la costura de atan no se nota
       this.uniforms[uni[f]].value = t; this.cargadas++; this.firma += f;

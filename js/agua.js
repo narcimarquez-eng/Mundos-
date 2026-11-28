@@ -7,10 +7,11 @@ import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 
 const E = window.Escenario;
+const rutaMundos = r => (typeof r === 'string' && r && !/^([a-z][a-z0-9+.-]*:|\/)/i.test(r) ? (globalThis.MUNDOS_BASE || '') : '') + r; // MUNDOS_BASE: carpeta de esta copia (p. ej. 'vendor/mundos/')
 let normales = null;
 function texNormales() {
   if (!normales) {
-    normales = new THREE.TextureLoader().load('assets/agua/waternormals.jpg');
+    normales = new THREE.TextureLoader().load(rutaMundos('assets/agua/waternormals.jpg'));
     normales.wrapS = normales.wrapT = THREE.RepeatWrapping;
   }
   return normales;
@@ -111,4 +112,31 @@ export class EntornoAgua {
     this.textura = rt.texture;
     return this.textura;
   }
+}
+
+// Lava (props.lava en las láminas de agua y los lagos del bioma volcánico): opaca, brilla sola y se mueve despacio.
+// Para el juego es igual que el agua: caer es caer.
+export function materialLava(opts) {
+  opts = opts || {};
+  const m = new THREE.MeshStandardMaterial({ color: '#2a0d05', roughness: 0.75, metalness: 0, emissive: new THREE.Color(opts.color || '#ff5a1f'), emissiveIntensity: 1.6,
+    normalMap: texNormales(), normalScale: new THREE.Vector2(0.9, 0.9) });
+  const u = { uTiempoAgua: opts.tiempo || { value: 0 }, uFlujo: { value: new THREE.Vector2(...(opts.flujo || [0.2, -0.3])) } };
+  m.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, u);
+    sh.vertexShader = 'varying vec3 vPosLava;\n' + sh.vertexShader
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n vPosLava = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = `uniform float uTiempoAgua; uniform vec2 uFlujo; varying vec3 vPosLava;
+      float ruidoLava(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        float a = fract(sin(dot(i, vec2(127.1, 311.7))) * 43758.5453), b = fract(sin(dot(i + vec2(1.0, 0.0), vec2(127.1, 311.7))) * 43758.5453);
+        float c = fract(sin(dot(i + vec2(0.0, 1.0), vec2(127.1, 311.7))) * 43758.5453), d = fract(sin(dot(i + vec2(1.0, 1.0), vec2(127.1, 311.7))) * 43758.5453);
+        return mix(mix(a, b, f.x), mix(c, d, f.x), f.y); }
+    ` + sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        {
+          vec2 q = vPosLava.xz * 0.18 + uFlujo * uTiempoAgua * 0.05;
+          float n = ruidoLava(q) * 0.6 + ruidoLava(q * 2.7 + 3.1) * 0.4;
+          totalEmissiveRadiance *= mix(0.25, 1.3, smoothstep(0.35, 0.75, n)); // costra oscura y vetas al rojo
+        }`);
+  };
+  m.customProgramCacheKey = () => 'lava-v1';
+  return m;
 }
