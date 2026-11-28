@@ -1983,7 +1983,7 @@
   // Los huecos se miden de borde a borde en el plano (con el desplazamiento lateral de cada pieza) y nunca pasan de la
   // envolvente del salto (SALTO.alcance) menos un margen, así la comprobación estricta pasa a la primera casi siempre.
   function tramosGraduados(rng, d, ANCHO) {
-    const L = (a, b) => a + (b - a) * d, T = [], M = 0.65;
+    const L = (a, b) => a + (b - a) * d, T = [], M = 0.8;
     const alc = u => Math.max(1.5, SALTO.alcance(u) - M);
     const hueco = u => Math.min(rng.range(L(2.1, 3.5), L(2.8, 4.6)), alc(u));
     const latMax = L(0.8, 3), subeMax = SALTO.alto - 0.5;
@@ -2476,7 +2476,7 @@
       const bioma = esc.terreno.bioma, pal = paletaPlataformas(bioma), clasico = !PALETAS_PLATAFORMAS[bioma] || bioma === 'templado';
       // Se genera y se comprueba; si algo no se puede pasar, se rehace con otra variante (misma semilla, mismo resultado siempre)
       let nivel = null, problemas = [], intento = 0, saltos = null;
-      for (; intento < 8; intento++) {
+      for (; intento < (estricto ? 12 : 8); intento++) {
         esc.elementos = []; esc.caminos = []; esc.terreno.materiales.fill(0);
         generarTerreno(esc, { tipo: 'colinas', escala: 260, altura: 10, octavas: 4 });
         nivel = nivelPlataformas(esc, rng, { dificultad: dif });
