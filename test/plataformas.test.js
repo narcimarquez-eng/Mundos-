@@ -77,6 +77,11 @@ test('cada semilla da un nivel jugable, pida el tamaño que pida', () => {
     assert.strictEqual(esc.terreno.tam, 640); assert.strictEqual(esc.terreno.res, 513);
     assert.ok(esc.juego && esc.juego.jugable, 'semilla ' + sem + ': ' + (esc.juego && esc.juego.problemas.join(', ')));
     assert.deepStrictEqual(esc.juego.salto, E.SALTO);
+    // agua en la ruta (un río en un cañón y una poza), pueblo y montañas alrededor
+    const agua = esc.elementos.filter(e => e.tipo === 'agua');
+    assert.ok(agua.some(a => a.props.corriente > 0) && agua.some(a => !a.props.corriente), 'semilla ' + sem + ': falta el río o la poza');
+    assert.ok(esc.elementos.some(e => e.tipo === 'pueblo'), 'semilla ' + sem + ': sin pueblo');
+    assert.ok(esc.elementos.filter(e => e.tipo === 'plataforma').every(e => e.props.estilo && e.props.estilo !== 'color'), 'plataformas con aspecto del decorado');
   }
   // y se conserva al guardar y abrir
   const e = E.crear({ plantilla: 'plataformas', semilla: 5 });

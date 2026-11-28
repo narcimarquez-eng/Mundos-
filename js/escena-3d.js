@@ -212,7 +212,55 @@ function malla(geo, material, sombra) { const m = new THREE.Mesh(geo, material);
 const matForma = (p, color) => p.textura ? matFoto(p.textura, color || p.color) : mat(color || p.color);
 const geoForma = (g, p) => p.textura ? uvEnMetros(g, p.repeticion || 1.5) : g;
 registrarDibujo('caja', (el) => { const p = el.props; const m = malla(geoForma(new THREE.BoxGeometry(p.ancho, p.alto, p.fondo), p), matForma(p)); m.position.y = p.alto / 2; return m; });
+// Plataformas con el aspecto del decorado (props.estilo):
+//   'islote': roca con la piedra de las paredes del terreno y césped encima (la foto de la hierba del suelo)
+//   'piedra': piedra plana para cruzar el agua · 'madera': tablones (repisas, balsas) · sin estilo: caja de colores
+const TEX_PLAT = {};
+function texPlat(nombre) {
+  if (!TEX_PLAT[nombre]) { const t = new THREE.TextureLoader().load('assets/rocas/' + nombre + '.jpg'); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; TEX_PLAT[nombre] = t; }
+  return TEX_PLAT[nombre];
+}
+const GEO_PLAT = {};
+function geoRocaBocaAbajo(forma, v) { // roca con la cara plana arriba (y = 0) y el resto colgando
+  const k = forma + v;
+  if (!GEO_PLAT[k]) { const g = geoRocaForma(forma, v).clone().rotateX(Math.PI); g.computeBoundingBox(); g.translate(0, -g.boundingBox.max.y, 0); g.computeBoundingBox(); GEO_PLAT[k] = g; }
+  return GEO_PLAT[k];
+}
+function plataformaNatural(el) {
+  const p = el.props, g = new THREE.Group(), h = E.hashTexto(el.id), top = p.grosor;
+  if (p.estilo === 'madera') {
+    const mat = matFoto('madera/t03', '#b08a63');
+    const n = Math.max(3, Math.round(p.ancho / 0.5));
+    for (let k = 0; k < n; k++) {
+      const tb = malla(uvEnMetros(new THREE.BoxGeometry(p.ancho / n - 0.04, 0.16, p.fondo * (0.96 + ((h >> k) & 1) * 0.04)), 1), mat);
+      tb.position.set(-p.ancho / 2 + (k + 0.5) * p.ancho / n, top - 0.08, 0); tb.rotation.z = (((h >> (k + 3)) & 3) - 1.5) * 0.006; g.add(tb);
+    }
+    for (const sz of [-1, 1]) { const vg = malla(uvEnMetros(new THREE.BoxGeometry(p.ancho, 0.18, 0.22), 1), matFoto('madera/t05', '#8a6a4a')); vg.position.set(0, top - 0.25, sz * p.fondo * 0.32); g.add(vg); }
+    return g;
+  }
+  const roca = geoRocaBocaAbajo(p.estilo === 'piedra' ? 'losa' : 'canto', h % 3), bb = roca.boundingBox;
+  const sx = p.ancho / (bb.max.x - bb.min.x) * 1.04, sz = p.fondo / (bb.max.z - bb.min.z) * 1.04;
+  const hondo = p.estilo === 'piedra' ? Math.max(1.2, p.grosor * 1.6) : Math.max(2.2, Math.min(p.ancho, p.fondo) * 0.75);
+  const mr = malla(roca, materialRoca(p.piedra || 'granito'));
+  mr.scale.set(sx, hondo / (bb.max.y - bb.min.y), sz);
+  mr.position.y = p.estilo === 'piedra' ? top : top - 0.3;
+  g.add(mr);
+  if (p.estilo === 'islote') { // césped y una capa de tierra encima de la roca
+    const forma = new THREE.Shape(), n = 14;
+    for (let k = 0; k < n; k++) { const a = k / n * Math.PI * 2, rr = 1 + Math.sin(a * 3 + h) * 0.05; const x = Math.cos(a) * p.ancho / 2 * rr * 1.02, z = Math.sin(a) * p.fondo / 2 * rr * 1.02; if (k) forma.lineTo(x, z); else forma.moveTo(x, z); }
+    const capa = new THREE.ExtrudeGeometry(forma, { depth: 0.3, bevelEnabled: true, bevelThickness: 0.06, bevelSize: 0.12, bevelSegments: 2 }).rotateX(Math.PI / 2);
+    capa.translate(0, top, 0);
+    capa.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(capa.attributes.position.count * 3).fill(0.9), 3)); // el material de roca usa color por vértice
+    const uv = capa.attributes.uv, pos = capa.attributes.position;
+    for (let i = 0; i < pos.count; i++) uv.setXY(i, pos.getX(i) / 2.5, pos.getZ(i) / 2.5);
+    const mc = new THREE.MeshStandardMaterial({ map: texPlat('cesped'), roughness: 0.95 });
+    const malCapa = new THREE.Mesh(capa, [mc, materialRoca(p.piedra || 'granito')]); // césped arriba, el canto de la misma roca malCapa.castShadow = malCapa.receiveShadow = true;
+    g.add(malCapa);
+  }
+  return g;
+}
 registrarDibujo('plataforma', (el) => {
+  if (el.props.estilo && el.props.estilo !== 'color') return plataformaNatural(el);
   const p = el.props, g = new THREE.Group();
   const cuerpo = malla(geoForma(new THREE.BoxGeometry(p.ancho, p.grosor * 0.8, p.fondo), p), matForma(p)); cuerpo.position.y = p.grosor * 0.4;
   const tapa = malla(new THREE.BoxGeometry(p.ancho + 0.1, p.grosor * 0.2, p.fondo + 0.1), mat(p.borde)); tapa.position.y = p.grosor * 0.9;
@@ -414,6 +462,19 @@ registrarDibujo('riscos', (el, ctx) => {
   }
   g.userData.sinEscala = true;
   return g;
+});
+// Lámina de agua rectangular (pozas, el río del cañón): a la altura del elemento; solo se ve donde el suelo queda debajo
+registrarDibujo('agua', (el, ctx) => {
+  const p = el.props;
+  const geo = new THREE.PlaneGeometry(p.ancho, p.largo, Math.max(2, Math.ceil(p.ancho / 3)), Math.max(2, Math.ceil(p.largo / 3))).rotateX(-Math.PI / 2);
+  const uvs = geo.attributes.uv, pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) uvs.setXY(i, pos.getX(i) / 9, pos.getZ(i) / 9);
+  const t = (el.rotY || 0) * DEG, c = Math.cos(t), sn = Math.sin(t);
+  ponerHondura(geo, ctx.esc, ctx.baseY, (x, z) => ({ x: el.x + x * c + z * sn, z: el.z - x * sn + z * c }));
+  const hondo = new THREE.Color(p.color || '#2f6f8f').multiplyScalar(0.45);
+  const m = new THREE.Mesh(geo, ctx.materialAgua({ colorHondo: '#' + hondo.getHexString(), colorSomero: '#4f8a80', hondura: 1.4, flujo: p.corriente ? [0, -1.2 * p.corriente] : undefined, clave: 'agua' + hondo.getHexString() + (p.corriente || 0) }));
+  m.receiveShadow = true; m.renderOrder = 2;
+  const g = new THREE.Group(); g.add(m); return g;
 });
 registrarDibujo('lago', (el, ctx) => {
   const p = el.props;
