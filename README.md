@@ -53,7 +53,7 @@ Con la comprobación estricta, cada salto obligatorio se mide **de verdad en el 
 
 La comprobación de siempre (a lo largo de la ruta) no cambia, para no cambiar niveles ya publicados. **Muchas semillas antiguas no pasarían la estricta**: de las semillas 1–500 con las opciones por defecto **no la pasa ninguna**. Casi siempre es el abismo de plataformas flotantes (en todas; además la poza en ~45 %, y a veces el río, los pilares o la pared): los islotes, redondos y con desplazamiento lateral, quedan de media 1,3 m más lejos de lo que permite la envolvente (hasta 3,1 m). Eran jugables con la medida antigua y un salto algo más largo, pero si el juego usa la física justa de `SALTO` conviene pedir una `dificultad` (con `estricto: true` y sin dificultad, el nivel de siempre se rehace hasta 12 veces y casi siempre acaba con `jugable: false`). `esc.juego.saltos.every(Escenario.saltoCabe)` lo comprueba en cualquier nivel.
 
-Probado con 200 semillas por cada dificultad (0, 0,5 y 1) y cada bioma (3000 niveles, `npm run test:lento`, varios minutos): RESULTADO_LENTO. `npm test` repite unas 20.
+Probado con 200 semillas por cada dificultad (0, 0,5 y 1) y cada bioma (3000 niveles, `npm run test:lento`, unos 10 minutos con 4 hilos): **todos jugables** con la comprobación estricta, 1,16 intentos de media (como mucho se rehace unas pocas veces; hasta 12 en modo estricto). `npm test` repite unas 20.
 
 #### Ruta para el juego
 `esc.juego` lleva además la ruta muestreada cada metro (`ruta`), los saltos obligatorios (`saltos`) y los tramos (`tramos`), en centímetros, para que un bot recorra el nivel o para pruebas de física. El formato está en `docs/FORMATO-ESCENARIO.md`.
