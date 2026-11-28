@@ -8,7 +8,8 @@ test('cada plantilla crea un escenario válido y determinista', () => {
     const a = E.crear({ plantilla: id, semilla: 123, res: 129 });
     const b = E.crear({ plantilla: id, semilla: 123, res: 129 });
     assert.strictEqual(a.format, E.FORMATO);
-    assert.strictEqual(a.terreno.alturas.length, 129 * 129);
+    const res = (E.PLANTILLAS[id].fijo && E.PLANTILLAS[id].fijo.res) || 129; // las de tamaño fijo no aceptan otro detalle
+    assert.strictEqual(a.terreno.alturas.length, res * res);
     assert.ok(a.terreno.alturas.every(Number.isFinite), id + ': alturas finitas');
     assert.deepStrictEqual(Array.from(a.terreno.alturas.slice(0, 500)), Array.from(b.terreno.alturas.slice(0, 500)), id + ': misma semilla, mismo terreno');
     assert.strictEqual(a.elementos.length, b.elementos.length, id + ': mismos elementos');

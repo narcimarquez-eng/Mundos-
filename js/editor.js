@@ -1100,12 +1100,23 @@ $('btn-rehacer').addEventListener('click', hacerRehacer);
 $('btn-visor').addEventListener('click', async () => { await guardarYa(); location.href = 'visor.html?id=' + encodeURIComponent(esc.id); });
 
 let plantillaElegida = 'vacio';
+// Plantillas con tamaño y detalle fijos (el nivel de plataformas): se muestran y no se pueden cambiar
+function fijarTamano(p) {
+  const t = $('nv-tam'), r = $('nv-res');
+  if (p && p.fijo) {
+    if (![...t.options].some(o => o.value === String(p.fijo.tam))) t.append(h('option', { value: String(p.fijo.tam) }, p.fijo.tam + ' m'));
+    t.value = String(p.fijo.tam); r.value = String(p.fijo.res);
+  }
+  t.disabled = r.disabled = !!(p && p.fijo);
+  t.title = r.title = p && p.fijo ? 'Esta plantilla necesita este tamaño y detalle para que sus saltos se puedan pasar' : '';
+}
 $('btn-nuevo').addEventListener('click', () => {
   const cont = $('plantillas'); cont.innerHTML = '';
   for (const p of Object.values(E.PLANTILLAS)) {
-    cont.append(h('button', { type: 'button', class: p.id === plantillaElegida ? 'activa' : '', on: { click: () => { plantillaElegida = p.id; if (p.resMin) $('nv-res').value = String(p.resMin); cont.querySelectorAll('button').forEach(b => b.classList.remove('activa')); cont.querySelector('[data-p="' + p.id + '"]').classList.add('activa'); } }, 'data-p': p.id },
+    cont.append(h('button', { type: 'button', class: p.id === plantillaElegida ? 'activa' : '', on: { click: () => { plantillaElegida = p.id; if (p.resMin) $('nv-res').value = String(p.resMin); fijarTamano(p); cont.querySelectorAll('button').forEach(b => b.classList.remove('activa')); cont.querySelector('[data-p="' + p.id + '"]').classList.add('activa'); } }, 'data-p': p.id },
       h('span', { class: 'ico' }, p.icono), h('b', null, p.nombre), h('span', null, p.desc)));
   }
+  fijarTamano(E.PLANTILLAS[plantillaElegida]);
   $('dlg-nuevo').showModal();
 });
 $('nv-crear').addEventListener('click', async ev => {
@@ -1116,7 +1127,10 @@ $('nv-crear').addEventListener('click', async ev => {
   $('dlg-nuevo').close();
   abrirEscenario(nuevo);
   await guardarYa();
-  aviso('Escenario creado');
+  if (nuevo.juego && nuevo.juego.tipo === 'plataformas') aviso(nuevo.juego.jugable
+    ? `Nivel comprobado: se puede pasar (${nuevo.juego.recorrido} m de recorrido, ${nuevo.juego.desnivel} m de desnivel)`
+    : 'Ojo: este nivel no ha pasado la comprobación: ' + nuevo.juego.problemas.join(', '));
+  else aviso('Escenario creado');
 });
 
 $('btn-sesiones').addEventListener('click', async () => {

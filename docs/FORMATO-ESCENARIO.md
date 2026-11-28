@@ -118,3 +118,8 @@ El editor abre `<rpgBase>/creador-de-pueblos.html#mundo=<json>` con
 (o `creador-de-mazmorras.html` con `dungeonId, dungeon` y `escenarios.retornoMazmorra`).
 Al pulsar «Guardar y volver», el creador escribe `{ sessionId, townId, cfg }` (o `{ sessionId, dungeonId, dungeon }`) en
 `localStorage[claveRetorno]` y vuelve a `volver` si es del mismo sitio. El editor lo aplica al arrancar.
+
+## `juego` (opcional)
+Datos para el juego que genera una plantilla. El nivel de plataformas en el terreno guarda
+`{ tipo: 'plataformas', salto: { largo: 5, alto: 2.4 }, jugable, intentos, problemas, recorrido, desnivel }`:
+el salto para el que está medido el nivel y si ha pasado la comprobación (`Escenario.comprobarNivelPlataformas`).

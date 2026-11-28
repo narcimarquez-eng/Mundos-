@@ -1898,7 +1898,12 @@
     const pilares = (n, sube) => {
       const pi = [];
       let s = 0;
-      for (let k = 0; k < n; k++) { const r = rng.range(2.1, 2.7), paso = r * 2 + rng.range(2.4, 3.4); s += paso; pi.push({ s, r, lat: rng.range(-2.5, 2.5), y: (k + 1) * sube / n + rng.range(-0.6, 0.6) }); }
+      let rPrev = 0;
+      for (let k = 0; k < n; k++) { // de borde a borde, 2,4–3,4 m (el primero, desde el borde del tajo)
+        const r = rng.range(2.1, 2.7); s += rPrev + r + rng.range(2.4, 3.4); rPrev = r;
+        pi.push({ s, r, lat: rng.range(-2.5, 2.5), y: (k + 1) * sube / n + rng.range(-0.6, 0.6) });
+      }
+      s += rPrev;
       s += rng.range(4, 5);
       T.push({ tipo: 'pilares', largo: s, pi, sube });
     };
@@ -2062,6 +2067,7 @@
           const hk = tr.h0 + (k + 1) * tr.alto / (tr.n + 0.5);
           const lat = (k % 2 ? 1 : -1) * 3.2;
           plataforma(sPared - 1.9, lat, hk, 3.2, { grosor: 0.8, color: '#7a6a58', borde: '#9c8f7c', textura: 'madera/t01' });
+          (tr.repisas = tr.repisas || []).push(hk);
         }
         moneda(sPared + 3, 0, tr.h1);
       }
@@ -2078,13 +2084,72 @@
     return { eje, tramos, total, plataformas, salto: SALTO, ancho: ANCHO };
   }
 
-  registrarPlantilla({ id: 'plataformas', nombre: 'Plataformas en el terreno', icono: '🍄', resMin: 513, tam: 640, bioma: 'templado',
-    desc: 'Nivel de plataformas por el propio terreno: del valle a la cumbre por una cresta, con escalones, grietas que saltar, pilares de roca, una pared con repisas y abismos que se cruzan con plataformas flotantes.',
+  // ¿Se puede pasar el nivel? Devuelve la lista de problemas (vacía = jugable). Mismas reglas que test/plataformas.test.js:
+  // dentro del terreno; sin escalones de más de un salto al caminar; grietas de 2 m a un salto largo; cadenas de
+  // plataformas y repisas a menos de un salto; tajos hondos que no se pueden rodear; la ruta no pasa cerca de sí misma.
+  function comprobarNivelPlataformas(esc, n) {
+    const { eje, tramos, salto, plataformas } = n, mal = [];
+    const aM = (s, lat) => { const i = Math.max(0, Math.min(eje.length - 2, Math.floor(s))), f = s - i, q = eje[i]; return { x: q.x + q.tx * f - q.tz * lat, z: q.z + q.tz * f + q.tx * lat }; };
+    const suelo = (s, lat) => { const q = aM(s, lat); return alturaEn(esc, q.x, q.z); };
+    if (eje.some(q => !dentro(esc, q.x, q.z))) mal.push('la ruta se sale del terreno');
+    for (let i = 0; i < eje.length; i += 4) for (let j = i + 60; j < eje.length; j += 4) if (Math.hypot(eje[i].x - eje[j].x, eje[i].z - eje[j].z) < 40) { mal.push('la ruta pasa cerca de sí misma'); i = eje.length; break; }
+    for (const tr of tramos) {
+      if (tr.tipo === 'llano' || tr.tipo === 'rampa' || tr.tipo === 'escalones') {
+        let prev = suelo(tr.s0 + 1, 0);
+        for (let s = tr.s0 + 1.5; s < tr.s1 - 1; s += 0.5) { const h = suelo(s, 0); if (h - prev >= salto.alto) { mal.push(tr.tipo + ': escalón demasiado alto'); break; } prev = h; }
+      }
+      if (tr.tipo === 'grieta' || tr.tipo === 'abismo') {
+        const sm = (tr.s0 + tr.s1) / 2;
+        if ([0, -14, 14, -25, 25, -40, 40].some(lat => suelo(sm, lat) >= tr.h0 - 6)) mal.push(tr.tipo + ': se puede rodear o no es hondo');
+      }
+      if (tr.tipo === 'grieta') {
+        let hueco = 0;
+        for (let s = tr.s0 - 3; s < tr.s1 + 3; s += 0.1) if (suelo(s, 0) < tr.h0 - 0.6) hueco += 0.1;
+        if (hueco > salto.largo || hueco < 2) mal.push('grieta de ' + hueco.toFixed(1) + ' m');
+      }
+      if (tr.tipo === 'abismo') {
+        let sP = tr.s0, hP = tr.h0;
+        for (const pl of plataformas.filter(q => q.tramo === tr).sort((a, b) => a.s - b.s)) {
+          if (pl.s - pl.tam / 2 - sP > salto.largo || pl.h - hP > salto.alto) mal.push('abismo: plataforma fuera de alcance');
+          sP = pl.s + pl.tam / 2; hP = pl.h;
+        }
+        if (tr.s1 - sP > salto.largo || tr.h1 - hP > salto.alto) mal.push('abismo: el otro borde fuera de alcance');
+      }
+      if (tr.tipo === 'pilares') {
+        let sP = tr.s0, hP = tr.h0;
+        for (const pi of tr.pi) {
+          if (tr.s0 + pi.s - pi.r - sP > salto.largo || tr.h0 + pi.y - hP > salto.alto) mal.push('pilares: pilar fuera de alcance');
+          sP = tr.s0 + pi.s + pi.r; hP = tr.h0 + pi.y;
+        }
+        if (tr.s1 - sP > salto.largo || tr.h1 - hP > salto.alto) mal.push('pilares: el otro borde fuera de alcance');
+      }
+      if (tr.tipo === 'muro' && tr.repisas) {
+        let h = tr.h0;
+        for (const hr of tr.repisas) { if (hr - h > salto.alto) mal.push('muro: repisa fuera de alcance'); h = hr; }
+        if (tr.h1 - h > salto.alto) mal.push('muro: lo alto fuera de alcance');
+        if (suelo(tr.s1 + 1, 0) - suelo(tr.s1 - 6, 0) < 8) mal.push('muro: la pared se sube andando');
+      }
+    }
+    return [...new Set(mal)];
+  }
+
+  registrarPlantilla({ id: 'plataformas', nombre: 'Plataformas en el terreno', icono: '🍄', fijo: { tam: 640, res: 513 }, bioma: 'templado',
+    desc: 'Nivel de plataformas por el propio terreno: del valle a la cumbre por una cresta, con escalones, grietas que saltar, pilares de roca, una pared con repisas y abismos que se cruzan con plataformas flotantes. Cada semilla da un nivel comprobado: se puede pasar con el salto previsto.',
     aplicar(esc, rng) {
-      generarTerreno(esc, { tipo: 'colinas', escala: 260, altura: 10, octavas: 4 });
+      // Se genera y se comprueba; si algo no se puede pasar, se rehace con otra variante (misma semilla, mismo resultado siempre)
+      let nivel = null, problemas = [], intento = 0;
+      for (; intento < 8; intento++) {
+        esc.elementos = []; esc.terreno.materiales.fill(0);
+        generarTerreno(esc, { tipo: 'colinas', escala: 260, altura: 10, octavas: 4 });
+        nivel = nivelPlataformas(esc, rng);
+        problemas = comprobarNivelPlataformas(esc, nivel);
+        if (!problemas.length) break;
+      }
       esc.terreno.hierbaAuto = esc.terreno.hierbaAuto || 0.8;
       esc.terreno.cotaNieve = 100000; // la cumbre, de hierba (no es alta montaña)
-      const nivel = nivelPlataformas(esc, rng);
+      // lo que el juego necesita saber del nivel
+      esc.juego = { tipo: 'plataformas', salto: Object.assign({}, SALTO), jugable: !problemas.length, intentos: intento + 1, problemas,
+        recorrido: Math.round(nivel.total), desnivel: Math.round(nivel.tramos[nivel.tramos.length - 1].h1 - nivel.tramos[0].h0) };
       // bosques en el valle, lejos de la ruta
       const lejosRuta = (x, z, d) => nivel.eje.every((q, i) => i % 6 || Math.hypot(q.x - x, q.z - z) > d);
       bosquesDonde(esc, rng, 9, (x, z) => lejosRuta(x, z, 70), g => ({ radio: g.int(25, 55), especie: g.pick(['pinsapo', 'liquidambar', 'mixto']), densidad: g.range(2, 4.5) }));
@@ -2216,6 +2281,8 @@
     opts = opts || {};
     const pl = PLANTILLAS[opts.plantilla || 'vacio'] || PLANTILLAS.vacio;
     const semilla = opts.semilla || Math.floor(Math.random() * 99999) + 1;
+    // pl.fijo: tamaño y detalle que la plantilla necesita sí o sí (el nivel de plataformas: sus saltos se miden en la rejilla)
+    if (pl.fijo) opts = Object.assign({}, opts, pl.fijo);
     const res = opts.res || pl.resMin;   // pl.resMin: detalle que la plantilla pide si no se elige otro
     const esc = crearVacio(Object.assign({}, opts, { res, semilla, tam: opts.tam || pl.tam || 1024, bioma: opts.bioma || pl.bioma || 'templado', plantilla: pl.id }));
     esc.terreno.gen.semilla = semilla;
@@ -2291,7 +2358,7 @@
   }
 
   const API = {
-    FORMATO, VERSION, RPG_BASE, nivelPlataformas, SALTO, MATERIALES, MATERIAL_PIEDRA, ROCAS_PARED, piedraPared, riscosEnLaderas, perfilEscalones, BIOMAS, TIPOS, GRUPOS, PLANTILLAS, TIPOS_TERRENO, TIPOS_CAMINO, ESPECIES, ESTILOS_PUEBLO, ARBOLES_GLB, MEZCLA_BIOMA, registrarArbolGlb,
+    FORMATO, VERSION, RPG_BASE, nivelPlataformas, comprobarNivelPlataformas, SALTO, MATERIALES, MATERIAL_PIEDRA, ROCAS_PARED, piedraPared, riscosEnLaderas, perfilEscalones, BIOMAS, TIPOS, GRUPOS, PLANTILLAS, TIPOS_TERRENO, TIPOS_CAMINO, ESPECIES, ESTILOS_PUEBLO, ARBOLES_GLB, MEZCLA_BIOMA, registrarArbolGlb,
     mulberry32, crearAzar, crearRuido, hashTexto, clamp, lerp,
     registrarTipo, registrarPlantilla, leerRuta, escribirRuta, cfgPuebloPorDefecto, radioPueblo,
     crearVacio, crear, generarTerreno, paso, idx, xDe, aRejilla, dentro, alturaEn, sueloEn, pendienteIdx, rangoAlturas, rangoCache, olvidarRango,

@@ -68,3 +68,18 @@ for (const semilla of [7, 8, 123, 4242, 99]) {
     for (const t of ['inicio', 'meta']) assert.strictEqual(esc.elementos.filter(e => e.tipo === t).length, 1);
   });
 }
+
+test('cada semilla da un nivel jugable, pida el tamaño que pida', () => {
+  const combos = [[undefined, undefined], [1024, 257], [2048, 513], [256, 129]];
+  for (let sem = 200; sem < 240; sem++) {
+    const [tam, res] = combos[sem % combos.length];
+    const esc = E.crear({ plantilla: 'plataformas', semilla: sem, tam, res });
+    assert.strictEqual(esc.terreno.tam, 640); assert.strictEqual(esc.terreno.res, 513);
+    assert.ok(esc.juego && esc.juego.jugable, 'semilla ' + sem + ': ' + (esc.juego && esc.juego.problemas.join(', ')));
+    assert.deepStrictEqual(esc.juego.salto, E.SALTO);
+  }
+  // y se conserva al guardar y abrir
+  const e = E.crear({ plantilla: 'plataformas', semilla: 5 });
+  const vuelta = E.deserializar(JSON.parse(JSON.stringify(E.serializar(e)))).escenario;
+  assert.ok(vuelta.juego && vuelta.juego.jugable);
+});
