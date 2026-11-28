@@ -148,8 +148,10 @@ de plataformas y pilares).
 ```
 Los escalones (`escalon`) se suben sin avanzar: `distancia` 0 y `desde`/`hasta` en el mismo punto, al pie del escalón. En la
 pared (`muro`), el primer salto es del suelo a la primera repisa (distancia 0) y el último, de la última repisa a lo alto.
-Las plataformas son las cajas de los elementos `plataforma` (`ancho × fondo` girados `rotY`; la cara de arriba en
-`alturaEn + y + grosor`); los pilares, círculos de radio `r` tallados en el terreno.
+Forma de cada plataforma al medir (la cara de arriba, en `alturaEn + y + grosor`), según `props.estilo`:
+`islote` y `piedra` se dibujan **redondas** (elipse de semiejes `ancho/2` y `fondo/2`, girada `rotY`, con el borde
+variando ±5 %) y se miden como elipses de 0,95 × esos semiejes; `madera` y sin estilo, como **cajas** `ancho × fondo`
+giradas `rotY`. Los pilares son círculos de radio `r` tallados en el terreno.
 
 **`tramos`**: los trozos del recorrido, en orden: `{ tipo, s0, s1, h0, h1 }` (de `s0` a `s1` m de la ruta; altura del suelo
 al entrar y al salir). `tipo`: `llano`, `rampa`, `escalones`, `grieta`, `abismo`, `pilares`, `rio`, `poza` o `muro`.

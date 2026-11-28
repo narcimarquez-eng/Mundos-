@@ -1994,27 +1994,27 @@
     // los tajos se tallan con el suelo hasta ~1 m dentro de cada lado (BORDE): el hueco real es ~0,9 m menor por lado
     const BORDE = 0.85;
     const grieta = () => T.push({ tipo: 'grieta', largo: hueco(0) + 2 * BORDE });
-    // separación a lo largo entre dos cajas (medias t1, t2) con diferencia lateral dl para un hueco g de borde a borde
-    const sepCajas = (g, dl, t1, t2) => { const dy = Math.max(0, Math.abs(dl) - t1 - t2); return Math.sqrt(Math.max(0, g * g - dy * dy)) + t1 + t2; };
+    // islotes y piedras se dibujan redondos: para el hueco cuentan como círculos de radio 0,95 · tam/2
+    const RP = 0.95;
     const cajas = (n, yDe, tamMin, tamMax, latLim, yFin) => {
       const pl = [];
       let prev = null, y = 0;
       for (let k = 0; k < n; k++) {
-        const tam = rng.range(tamMin, tamMax), t2 = tam / 2;
+        const tam = rng.range(tamMin, tamMax), t2 = tam / 2, rr = t2 * RP;
         const yN = yDe(k, y);
         let lat = (k % 2 ? 1 : -1) * rng.range(0.2, Math.min(latMax, latLim - t2));
         const g = hueco(yN - y);
         let s;
-        if (!prev) s = BORDE + g + t2;
+        if (!prev) s = BORDE + g + rr;
         else {
-          const th = prev.tam / 2 + t2, dl = lat - prev.lat;
-          if (Math.abs(dl) - th > g * 0.6) lat = prev.lat + Math.sign(dl) * (th + g * 0.6);
-          s = prev.s + sepCajas(g, lat - prev.lat, prev.tam / 2, t2);
+          const cc = prev.tam / 2 * RP + rr + g;
+          if (Math.abs(lat - prev.lat) > cc * 0.7) lat = prev.lat + Math.sign(lat - prev.lat) * cc * 0.7;
+          s = prev.s + Math.sqrt(cc * cc - (lat - prev.lat) ** 2);
         }
         prev = { s, lat, y: yN, tam };
         pl.push(prev); y = yN;
       }
-      return { pl, largo: prev.s + prev.tam / 2 + hueco(yFin - y) + BORDE };
+      return { pl, largo: prev.s + prev.tam / 2 * RP + hueco(yFin - y) + BORDE };
     };
     const abismo = (n, sube) => {
       const yR = L(0.15, 0.45), c = cajas(n, (k, y) => sube1((k + 1) * sube / (n + 0.5) + rng.range(-yR, yR), y), L(5.5, 3.8), L(7, 5), ANCHO, sube);
@@ -2309,9 +2309,15 @@
       }
       return { pts, r: 0, y: h };
     };
+    // forma de la cara de arriba de una plataforma: 'islote' y 'piedra' se dibujan como elipses (semiejes ancho/2 y
+    // fondo/2, con un borde que varía ±5 %): se miden como elipses de 0,95 × los semiejes (polígono de 32 lados inscrito).
+    // 'madera' y sin estilo: cajas giradas.
     const caja = el => {
       const p = el.props, a = (el.rotY || 0) * Math.PI / 180, c = Math.cos(a), sn = Math.sin(a), w = p.ancho / 2, f = p.fondo / 2;
-      return { poli: [[-w, -f], [w, -f], [w, f], [-w, f]].map(([x, z]) => ({ x: el.x + x * c + z * sn, z: el.z - x * sn + z * c })), r: 0,
+      const loc = p.estilo === 'islote' || p.estilo === 'piedra'
+        ? Array.from({ length: 32 }, (_, k) => { const t = k / 32 * Math.PI * 2; return [Math.cos(t) * w * 0.95, Math.sin(t) * f * 0.95]; })
+        : [[-w, -f], [w, -f], [w, f], [-w, f]];
+      return { poli: loc.map(([x, z]) => ({ x: el.x + x * c + z * sn, z: el.z - x * sn + z * c })), r: 0,
         y: alturaEn(esc, el.x, el.z) + el.y + p.grosor };
     };
     const circulo = (tr, pi) => ({ pts: [aM(tr.s0 + pi.s, pi.lat)], r: pi.r, y: tr.h0 + pi.y });
