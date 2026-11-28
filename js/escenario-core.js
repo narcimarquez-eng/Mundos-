@@ -1867,7 +1867,231 @@
       });
     } });
 
-  registrarPlantilla({ id: 'plataformas', nombre: 'Plataformas', icono: '🍄', desc: 'Lago con una cadena de plataformas flotantes que suben hasta la meta.',
+  // ---------------------------------------------------------------------------
+  // Nivel de plataformas integrado en el terreno: una ruta que sube del valle a una cumbre por una cresta con
+  // caídas a los lados (no se puede rodear un obstáculo por abajo). Los obstáculos están tallados en el relieve
+  // (escalones, grietas, paredes, pilares de roca) y las plataformas puras sirven para llegar a otra parte del
+  // terreno: cruzar un abismo o subir por una pared. Medidas pensadas para un salto de SALTO.largo m en horizontal
+  // y SALTO.alto m de subida (el juego puede ajustar su física a esto).
+  const SALTO = { largo: 5, alto: 2.4 };
+  // Tramos: cada uno devuelve su largo y, una vez colocado, su perfil (altura, hueco) y sus elementos.
+  function tramosPlataformas(rng) {
+    const T = [];
+    const llano = (largo, opts) => T.push(Object.assign({ tipo: 'llano', largo }, opts || {}));
+    const rampa = (largo, sube) => T.push({ tipo: 'rampa', largo, sube });
+    const escalones = (n) => { const alto = rng.range(1.5, 2.1), huella = rng.range(5.5, 7.5); T.push({ tipo: 'escalones', largo: n * huella + 2, n, alto, huella }); };
+    const grieta = () => T.push({ tipo: 'grieta', largo: rng.range(3.4, 4.6) });
+    const abismo = (n, sube) => { // plataformas flotantes sobre un tajo
+      const pl = [];
+      let s = 0, y = 0;
+      for (let k = 0; k < n; k++) {
+        const hueco = rng.range(3.2, 4.3), tam = rng.pick([4, 4.5, 5, 6]);
+        s += hueco + tam / 2;
+        y += sube / n + rng.range(-0.4, 0.4);
+        pl.push({ s, lat: (k % 2 ? 1 : -1) * rng.range(0.5, 3), y, tam });
+        s += tam / 2;
+      }
+      s += rng.range(3.2, 4.2);
+      T.push({ tipo: 'abismo', largo: s, pl, sube });
+    };
+    const muro = () => { const alto = rng.range(9, 13), n = Math.ceil(alto / 2.1); T.push({ tipo: 'muro', largo: 16, alto, n }); };
+    const pilares = (n, sube) => {
+      const pi = [];
+      let s = 0;
+      for (let k = 0; k < n; k++) { const r = rng.range(2.1, 2.7), paso = r * 2 + rng.range(2.4, 3.4); s += paso; pi.push({ s, r, lat: rng.range(-2.5, 2.5), y: (k + 1) * sube / n + rng.range(-0.6, 0.6) }); }
+      s += rng.range(4, 5);
+      T.push({ tipo: 'pilares', largo: s, pi, sube });
+    };
+    // Recorrido: un comienzo fácil, bloques intermedios en orden variado y una subida final a la cumbre
+    llano(26, { inicio: true });
+    escalones(3); llano(10); grieta(); llano(12, { control: true });
+    const bloques = [
+      () => { rampa(38, 8); abismo(5, 3); llano(14, { control: true }); },
+      () => { pilares(6, 3); escalones(3); llano(10, { control: true }); },
+      () => { muro(); llano(14, { control: true }); },
+      () => { grieta(); rampa(32, 9); llano(8); grieta(); llano(12, { control: true }); }
+    ];
+    for (let k = bloques.length - 1; k > 0; k--) { const j = rng.int(0, k); [bloques[k], bloques[j]] = [bloques[j], bloques[k]]; }
+    bloques.forEach(b => b());
+    abismo(6, 6); escalones(4); rampa(20, 4);
+    llano(34, { cumbre: true });
+    return T;
+  }
+
+  function nivelPlataformas(esc, rng, opts) {
+    opts = opts || {};
+    const t = esc.terreno, Tm = t.tam, r = t.res, p = paso(esc);
+    const tramos = tramosPlataformas(rng);
+    let total = 0;
+    for (const tr of tramos) { tr.s0 = total; total += tr.largo; tr.s1 = total; }
+    // 1. Eje de la ruta: serpentea de una esquina a la contraria sin salirse del terreno
+    const lim = Tm * 0.42, eje = [];
+    let x = -Tm * 0.34, z = -Tm * 0.3, a = Math.atan2(Tm * 0.6, Tm * 0.68) + rng.range(-0.2, 0.2);
+    const fase = rng.range(0, 6.28), amp = rng.range(0.35, 0.6);
+    for (let s = 0; s <= total; s += 1) {
+      const rumbo = a + Math.sin(s / 70 + fase) * amp;
+      let dx = Math.cos(rumbo), dz = Math.sin(rumbo);
+      // cerca del borde, gira hacia dentro
+      if (Math.abs(x) > lim * 0.9 || Math.abs(z) > lim * 0.9) { const l = Math.hypot(x, z) || 1; dx = dx * 0.6 - x / l * 0.4; dz = dz * 0.6 - z / l * 0.4; const n = Math.hypot(dx, dz); dx /= n; dz /= n; a = Math.atan2(dz, dx) - Math.sin(s / 70 + fase) * amp; }
+      eje.push({ s, x, z, tx: dx, tz: dz });
+      x += dx; z += dz;
+    }
+    const en = s => eje[Math.max(0, Math.min(eje.length - 1, Math.round(s)))];
+    const aMundo = (s, lat) => { const q = en(s); return { x: q.x - q.tz * lat, z: q.z + q.tx * lat }; };
+    // 2. Alturas del recorrido (absolutas): empieza un poco por encima del valle
+    const base = t.alturas.slice();
+    const baseEn = (xx, zz) => alturaEn(esc, xx, zz);
+    let H = baseEn(eje[0].x, eje[0].z) + 12; // la salida, ya en lo alto de una meseta: cortados a los lados desde el principio
+    for (const tr of tramos) {
+      tr.h0 = H;
+      if (tr.tipo === 'rampa') H += tr.sube;
+      else if (tr.tipo === 'escalones') H += tr.n * tr.alto;
+      else if (tr.tipo === 'abismo' || tr.tipo === 'pilares') H += tr.sube;
+      else if (tr.tipo === 'muro') H += tr.alto;
+      tr.h1 = H;
+    }
+    const ANCHO = opts.ancho || 9; // media anchura de la parte transitable
+    const Nv = crearRuido(rng.int(1, 99999));
+    const busca = s => { let lo = 0, hi = tramos.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (tramos[m].s0 <= s) lo = m; else hi = m - 1; } return tramos[lo]; };
+    // perfil(s, lat) → { h, hueco, ancho }
+    const perfil = (s, lat) => {
+      const tr = busca(Math.max(0, Math.min(total - 0.001, s))), u = s - tr.s0;
+      switch (tr.tipo) {
+        case 'rampa': return { h: tr.h0 + tr.sube * suave(u / tr.largo) };
+        case 'escalones': { const k = Math.min(tr.n, Math.max(0, Math.floor((u - 1) / tr.huella) + 1)); return { h: tr.h0 + k * tr.alto }; }
+        // en los bordes del tajo el suelo llega hasta el último punto de la rejilla (si no, al interpolar entre
+        // puntos el hueco saldría una celda más ancho por cada lado)
+        case 'grieta': case 'abismo': return u < p * 0.8 ? { h: tr.h0 } : u > tr.largo - p * 0.8 ? { h: tr.h1 } : { h: tr.h0, hueco: true };
+        case 'muro': return { h: u < tr.largo - 2 + Nv.ruido(lat / 6, tr.s0) * 0.8 ? tr.h0 : tr.h1 };
+        case 'pilares': {
+          for (const pi of tr.pi) if (Math.hypot(u - pi.s, lat - pi.lat) < pi.r + p * 0.4) return { h: tr.h0 + pi.y, pilar: true };
+          return u < p * 0.8 ? { h: tr.h0 } : u > tr.largo - p * 0.8 ? { h: tr.h1 } : { h: tr.h0, hueco: true };
+        }
+        default: return { h: tr.h0, ancho: tr.cumbre ? ANCHO + 5 : undefined };
+      }
+    };
+    // altura de la ruta suavizada (para la forma del macizo: sin escalones ni huecos)
+    const hSuave = new Float32Array(eje.length);
+    { const crudo = eje.map(q => perfil(q.s, 0).h); for (let i = 0; i < eje.length; i++) { let a2 = 0, n2 = 0; for (let d = -18; d <= 18; d++) { const v = crudo[Math.max(0, Math.min(eje.length - 1, i + d))]; a2 += v; n2++; } hSuave[i] = a2 / n2; } }
+    // 3. Tallar el terreno: cada punto toma el perfil del punto del eje más cercano
+    // para cada punto de la rejilla, el punto del eje más cercano (se recorre cada punto del eje y su entorno)
+    const ALC = 175, mejorD = new Float32Array(r * r).fill(Infinity), mejorI = new Int32Array(r * r).fill(-1);
+    // Macizo: la ruta va por el borde de una montaña que baja al valle. Es la envolvente (el máximo) de unos conos suaves
+    // bajo cada punto de la ruta: continuo aunque la ruta serpentee. Bajo la ruta queda un cortado de 10–22 m (no se
+    // sube andando desde abajo) y luego una ladera tendida (≤ ~25°) que se funde con el valle.
+    const macizo = base.slice();
+    const corteEn = qi => 10 + (Nv.ruido(eje[qi].s / 40, 11) * 0.5 + 0.5) * 12;
+    const rad = Math.ceil(ALC / p), m0 = Tm / 2;
+    eje.forEach((q, qi) => {
+      const ci = Math.round((q.x + m0) / p), cj = Math.round((q.z + m0) / p);
+      const cono = qi % 2 === 0, hq = hSuave[qi] - corteEn(qi), bq = alturaEn(esc, q.x, q.z);
+      const alc = Math.max(60, (hq - bq) * 2.3) + (Nv.ruido(q.s / 60, 21) * 0.5 + 0.5) * 30;
+      for (let j = Math.max(0, cj - rad); j <= Math.min(r - 1, cj + rad); j++) for (let i = Math.max(0, ci - rad); i <= Math.min(r - 1, ci + rad); i++) {
+        const k = j * r + i, d = (-m0 + i * p - q.x) ** 2 + (-m0 + j * p - q.z) ** 2;
+        if (d < mejorD[k]) { mejorD[k] = d; mejorI[k] = qi; }
+        if (cono && hq > base[k]) { const v = lerp(hq, base[k], suaveEntre(0, alc, Math.sqrt(d) - ANCHO - 6)); if (v > macizo[k]) macizo[k] = v; }
+      }
+    });
+    const sendero = new Set();
+    for (let j = 0; j < r; j++) for (let i = 0; i < r; i++) {
+      const wx = -Tm / 2 + i * p, wz = -Tm / 2 + j * p;
+      const best = mejorI[j * r + i] >= 0 ? eje[mejorI[j * r + i]] : null, bd = mejorD[j * r + i];
+      if (!best || bd > ALC * ALC) continue;
+      const k = j * r + i, b = base[k];
+      // posición a lo largo (s) y de lado (lat), proyectando sobre la tangente del punto más cercano
+      const s = best.s + ((wx - best.x) * best.tx + (wz - best.z) * best.tz);
+      const lat = -(wx - best.x) * best.tz + (wz - best.z) * best.tx;
+      // más allá de los extremos de la ruta, la distancia cuenta como si fuera de lado (el macizo la rodea igual)
+      const fuera = Math.max(0, -s, s - total), dl = Math.hypot(lat, fuera);
+      const pf = perfil(Math.max(0, Math.min(total - 0.01, s)), lat), ancho = (pf.ancho || ANCHO) + Nv.ruido(s / 25, lat / 40 + 3) * 1.5;
+      const mz = macizo[k], caida = Math.max(0, pf.h - mz), margen = 2.5 + caida * (0.22 + (Nv.ruido(s / 18, lat) * 0.5 + 0.5) * 0.25);
+      if (pf.hueco || pf.pilar) {
+        if (pf.pilar) { t.alturas[k] = pf.h; continue; }
+        // tajo: un barranco que corta el macizo de lado a lado, con el fondo bien por debajo de la ruta
+        const fondo = Math.min(b, pf.h - 14) - 4;
+        const lado = ancho + margen + 10;
+        t.alturas[k] = dl < lado ? lerp(fondo, mz, suaveEntre(lado - 8, lado, dl)) : mz;
+        continue;
+      }
+      const w = suaveEntre(ancho, ancho + margen, dl);
+      t.alturas[k] = lerp(pf.h, mz, w);
+      if (dl < 1.4 && !pf.ancho) sendero.add(k);
+    }
+    // los bordes de los tajos, rectos: el punto cuyo eje cae en el tajo pero está pegado a suelo transitable no se suaviza
+    // 4. Suelo: senda de tierra por el centro, roca en las paredes (lo hace el material automático por pendiente)
+    // las laderas del macizo, de hierba (la roca, solo en las paredes: el material automático la pone por pendiente)
+    for (let j = 1; j < r - 1; j++) for (let i = 1; i < r - 1; i++) {
+      const k = j * r + i;
+      if (mejorI[k] < 0 || t.materiales[k] || Math.abs(t.alturas[k] - base[k]) < 0.5) continue;
+      if (pendienteIdx(esc, i, j) < 0.8) t.materiales[k] = 1;
+    }
+    for (const k of sendero) { // la senda, solo donde se pisa (no por las paredes ni los bordes de los tajos)
+      const i = k % r, j = (k - i) / r, h = t.alturas[k];
+      const empinado = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a2, b2]) => { const ii = i + a2, jj = j + b2; return ii >= 0 && jj >= 0 && ii < r && jj < r && Math.abs(t.alturas[jj * r + ii] - h) > p * 0.9; });
+      if (!empinado) t.materiales[k] = 3;
+    }
+    t.rocaPared = t.rocaPared || 'mezcla';
+    // 5. Elementos: salida, controles, plataformas, repisas, monedas, meta y un punto de vista
+    const rotEn = s => { const q = en(s); return Math.round(Math.atan2(q.tx, q.tz) * 180 / Math.PI); };
+    const ponerY = (el, hAbs) => { el.y = Math.max(0, hAbs - alturaEn(esc, el.x, el.z)); return el; };
+    const moneda = (s, lat, hAbs) => { const q = aMundo(s, lat); return ponerY(crearElemento(esc, 'moneda', q.x, q.z), hAbs + 1.6); };
+    const plataforma = (s, lat, hAbs, tam, props) => {
+      const q = aMundo(s, lat);
+      const el = crearElemento(esc, 'plataforma', Math.round(q.x * 10) / 10, Math.round(q.z * 10) / 10, Object.assign({ ancho: tam, fondo: tam, grosor: 1.2, color: '#8c7a6b', borde: '#7bc96f', textura: 'piedra/t02' }, props || {}));
+      el.rotY = rotEn(s);
+      return ponerY(el, hAbs - 1.2); // la cara de arriba, a la altura hAbs
+    };
+    let nControl = 0;
+    const plataformas = [];
+    for (const tr of tramos) {
+      if (tr.inicio) { const q = en(tr.s0 + 4); const el = crearElemento(esc, 'inicio', q.x, q.z); el.rotY = rotEn(tr.s0 + 4); }
+      if (tr.control) { const q = en(tr.s0 + tr.largo / 2); const el = crearElemento(esc, 'checkpoint', q.x, q.z, { orden: ++nControl, ancho: ANCHO * 2 - 2, alto: 5, nombre: 'Control ' + nControl }); el.rotY = rotEn(tr.s0 + tr.largo / 2); }
+      if (tr.tipo === 'grieta') moneda(tr.s0 + tr.largo / 2, 0, tr.h0 + 1);
+      if (tr.tipo === 'abismo') {
+        tr.pl.forEach((pl, k) => {
+          const el = plataforma(tr.s0 + pl.s, pl.lat, tr.h0 + pl.y, pl.tam, { color: ['#c0392b', '#e67e22', '#8e44ad', '#16a085', '#2980b9'][k % 5], textura: '' });
+          plataformas.push({ el, h: tr.h0 + pl.y, tam: pl.tam, s: tr.s0 + pl.s, lat: pl.lat, tramo: tr });
+          if (k % 2 === 1) moneda(tr.s0 + pl.s, pl.lat, tr.h0 + pl.y);
+        });
+      }
+      if (tr.tipo === 'pilares') tr.pi.forEach((pi, k) => { if (k % 2 === 0) moneda(tr.s0 + pi.s, pi.lat, tr.h0 + pi.y); });
+      if (tr.tipo === 'muro') {
+        // repisas pegadas a la pared, en zigzag, para subir a lo alto (plataformas puras para llegar a otra parte del terreno)
+        const sPared = tr.s0 + tr.largo - 2;
+        for (let k = 0; k < tr.n; k++) {
+          const hk = tr.h0 + (k + 1) * tr.alto / (tr.n + 0.5);
+          const lat = (k % 2 ? 1 : -1) * 3.2;
+          plataforma(sPared - 1.9, lat, hk, 3.2, { grosor: 0.8, color: '#7a6a58', borde: '#9c8f7c', textura: 'madera/t01' });
+        }
+        moneda(sPared + 3, 0, tr.h1);
+      }
+      if (tr.cumbre) {
+        const q = en(tr.s0 + tr.largo * 0.6);
+        const meta = crearElemento(esc, 'meta', q.x, q.z, { ancho: ANCHO * 2, alto: 6 }); meta.rotY = rotEn(tr.s0 + tr.largo * 0.6);
+        tr.meta = meta;
+      }
+    }
+    // punto de vista: en el valle, mirando la cumbre
+    const fin = en(total - 10), mitad = en(total * 0.5);
+    const v = crearElemento(esc, 'camara', Math.round(mitad.x - mitad.tz * 70), Math.round(mitad.z + mitad.tx * 70), { altura: 40, inclinacion: -15 });
+    v.rotY = Math.round(Math.atan2(fin.x - v.x, fin.z - v.z) * 180 / Math.PI);
+    return { eje, tramos, total, plataformas, salto: SALTO, ancho: ANCHO };
+  }
+
+  registrarPlantilla({ id: 'plataformas', nombre: 'Plataformas en el terreno', icono: '🍄', resMin: 513, tam: 640, bioma: 'templado',
+    desc: 'Nivel de plataformas por el propio terreno: del valle a la cumbre por una cresta, con escalones, grietas que saltar, pilares de roca, una pared con repisas y abismos que se cruzan con plataformas flotantes.',
+    aplicar(esc, rng) {
+      generarTerreno(esc, { tipo: 'colinas', escala: 260, altura: 10, octavas: 4 });
+      esc.terreno.hierbaAuto = esc.terreno.hierbaAuto || 0.8;
+      esc.terreno.cotaNieve = 100000; // la cumbre, de hierba (no es alta montaña)
+      const nivel = nivelPlataformas(esc, rng);
+      // bosques en el valle, lejos de la ruta
+      const lejosRuta = (x, z, d) => nivel.eje.every((q, i) => i % 6 || Math.hypot(q.x - x, q.z - z) > d);
+      bosquesDonde(esc, rng, 9, (x, z) => lejosRuta(x, z, 70), g => ({ radio: g.int(25, 55), especie: g.pick(['pinsapo', 'liquidambar', 'mixto']), densidad: g.range(2, 4.5) }));
+      for (let k = 0; k < 4; k++) { const s = buscarSitio(esc, rng, (x, z) => lejosRuta(x, z, 45), 300); if (s) crearElemento(esc, 'rocas', s.x, s.z, { radio: rng.int(10, 20), cantidad: rng.int(8, 16), tamMin: 0.8, tamMax: 3.5, semilla: rng.int(1, 9999) }); }
+    } });
+
+  registrarPlantilla({ id: 'plataformas_lago', nombre: 'Plataformas flotantes', icono: '🍄', desc: 'Lago con una cadena de plataformas flotantes que suben hasta la meta (solo plataformas).',
     tam: 512, bioma: 'tropical',
     aplicar(esc, rng) {
       esc.terreno.agua = { activa: true, nivel: 0, color: null };
@@ -2067,7 +2291,7 @@
   }
 
   const API = {
-    FORMATO, VERSION, RPG_BASE, MATERIALES, MATERIAL_PIEDRA, ROCAS_PARED, piedraPared, riscosEnLaderas, perfilEscalones, BIOMAS, TIPOS, GRUPOS, PLANTILLAS, TIPOS_TERRENO, TIPOS_CAMINO, ESPECIES, ESTILOS_PUEBLO, ARBOLES_GLB, MEZCLA_BIOMA, registrarArbolGlb,
+    FORMATO, VERSION, RPG_BASE, nivelPlataformas, SALTO, MATERIALES, MATERIAL_PIEDRA, ROCAS_PARED, piedraPared, riscosEnLaderas, perfilEscalones, BIOMAS, TIPOS, GRUPOS, PLANTILLAS, TIPOS_TERRENO, TIPOS_CAMINO, ESPECIES, ESTILOS_PUEBLO, ARBOLES_GLB, MEZCLA_BIOMA, registrarArbolGlb,
     mulberry32, crearAzar, crearRuido, hashTexto, clamp, lerp,
     registrarTipo, registrarPlantilla, leerRuta, escribirRuta, cfgPuebloPorDefecto, radioPueblo,
     crearVacio, crear, generarTerreno, paso, idx, xDe, aRejilla, dentro, alturaEn, sueloEn, pendienteIdx, rangoAlturas, rangoCache, olvidarRango,

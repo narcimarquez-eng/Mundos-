@@ -26,7 +26,19 @@ Abre `index.html` servido por web (GitHub Pages o `npx serve .`); usa módulos y
 
 El escenario de ejemplo (el circuito de rally) **atraviesa un pueblo andaluz**: la pista entra por una salida, rodea la fuente de la plaza y sale por la opuesta (dentro del pueblo se corre sobre sus calles empedradas y no hay barreras). En el centro, junto a la plaza y con la fachada mirando a ella, está la **Iglesia de Nuestra Señora de la Granada de Moguer** a escala real (torre de 48 m), para mirar el pueblo con perspectiva. Además trae **dos riachuelos** (uno desemboca en el lago grande), **tres lagos** de distinto tamaño, **puentes** sobre la pista (el muelle de Riotinto y el romano) y un vado, hierba, bosques y barreras.
 
-1. **✨ Nuevo** → elige una plantilla: Lienzo vacío, Mundo RPG, Circuito de rally, Plataformas, Archipiélago, Cordillera, Desierto, Volcán o una de **relieve llamativo** (Gran Cañón, Costa de acantilados, Desfiladeros, Valle de las mesas, Tepuis). Tamaño de 256 m a 8 km y tres niveles de detalle del terreno.
+1. **✨ Nuevo** → elige una plantilla: Lienzo vacío, Mundo RPG, Circuito de rally, Plataformas en el terreno, Plataformas flotantes, Archipiélago, Cordillera, Desierto, Volcán o una de **relieve llamativo** (Gran Cañón, Costa de acantilados, Desfiladeros, Valle de las mesas, Tepuis). Tamaño de 256 m a 8 km y tres niveles de detalle del terreno.
+
+### Nivel de plataformas en el terreno
+La plantilla **Plataformas en el terreno** (`Escenario.nivelPlataformas`) talla un nivel en el propio relieve: una ruta que sube del valle a una cumbre por el borde de un macizo, con un cortado de 10–22 m a cada lado (si caes, no se sube andando: no se puede rodear un obstáculo por abajo) y laderas de hierba que bajan al valle. Por el camino:
+- **Escalones** de roca de 1,5–2 m, **rampas** y rellanos con una senda de tierra.
+- **Grietas** de 3,4–4,6 m que hay que saltar, y **barrancos** que cortan el macizo de lado a lado.
+- **Abismos** que se cruzan con **plataformas flotantes** (plataformas puras, pero para llegar a la otra parte del terreno) que suben poco a poco.
+- **Pilares** de roca que salen del fondo de un tajo, a distintas alturas.
+- Una **pared** de 9–13 m con **repisas** de madera en zigzag para subir a lo alto.
+- Salida, puntos de control tras cada bloque, monedas sobre los saltos, la meta en la cumbre y un punto de vista desde el valle.
+
+El orden de los bloques y sus medidas cambian con la semilla. Todo está medido para un salto de **5 m en horizontal y 2,4 m de subida** (`Escenario.SALTO`); `test/plataformas.test.js` comprueba con varias semillas que cada grieta, cadena de plataformas y repisa se puede pasar con ese salto, que se camina sin escalones imposibles y que los tajos no se pueden rodear. La plantilla clásica de plataformas sobre un lago sigue como **Plataformas flotantes**.
+
 2. **Herramientas** (barra izquierda, teclas `1`–`6`):
    - 👆 **Ver**: gira (arrastrar), desplaza (botón derecho) y acerca (rueda). Toca un elemento para seleccionarlo y moverlo, girarlo o escalarlo con las flechas (`G` `R` `S`). `F` enfoca, `Ctrl+D` duplica, `Supr` borra.
    - ⛰ **Relieve**: subir, bajar, suavizar, aplanar, llevar a una altura fija o hacer rugoso, con radio y fuerza. Y para relieve llamativo: **⏫ Acantilado** (levanta una meseta con pared vertical en el borde; arrastrando se alarga), **🏞 Cañón** (excava un cauce de fondo plano con paredes en escalones; se elige la profundidad y las repisas) y **🪜 Terrazas** (convierte una ladera en escalones). La altura se mide desde donde empieza el trazo.
