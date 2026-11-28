@@ -2045,9 +2045,11 @@
     const rio = (n, sube) => { const c = circulos(Math.max(2, n), sube, L(2.4, 1.7), L(2.9, 2.2), L(0.15, 0.4)); T.push({ tipo: 'rio', largo: c.largo, pi: c.pi, sube }); };
     // pared con repisas en zigzag: subida de cada repisa ≤ ~2,1 m y hueco lateral entre ellas dentro de la envolvente
     const muro = () => {
-      const alto = rng.range(L(6, 11), L(8, 14)), n = Math.ceil(alto / L(1.5, 2.1)), sub = alto / (n + 0.5);
+      // las repisas de una misma columna quedan una encima de otra: con 2,0–2,1 m por repisa y tablero de 0,4 m hay
+      // ≥ 3,6 m libres entre ellas (no se da con la cabeza al saltar a la de al lado)
+      const n = Math.round(L(3, 6)), sub = rng.range(2.0, 2.1), alto = (n + 0.5) * sub;
       const repTam = L(3.8, 3.0), gH = Math.min(rng.range(L(0.6, 1.8), L(1.4, 3.0)), alc(sub));
-      T.push({ tipo: 'muro', largo: 16, alto, n, repTam, repLat: (gH + repTam) / 2 });
+      T.push({ tipo: 'muro', largo: 16, alto, n, repTam, repLat: (gH + repTam) / 2, repGrosor: 0.4 });
     };
     // Recorrido
     llano(26, { inicio: true });
@@ -2270,7 +2272,7 @@
         for (let k = 0; k < tr.n; k++) {
           const hk = tr.h0 + (k + 1) * tr.alto / (tr.n + 0.5);
           const lat = (k % 2 ? 1 : -1) * repLat;
-          tr.repEls.push(plataforma(tr.repTam ? sPared - 0.3 - repTam / 2 : sPared - 1.9, lat, hk, repTam, { estilo: 'madera', grosor: 0.8, color: '#7a6a58', borde: '#9c8f7c', textura: 'madera/t01' }));
+          tr.repEls.push(plataforma(tr.repTam ? sPared - 0.3 - repTam / 2 : sPared - 1.9, lat, hk, repTam, { estilo: 'madera', grosor: tr.repGrosor || 0.8, color: '#7a6a58', borde: '#9c8f7c', textura: 'madera/t01' }));
           (tr.repisas = tr.repisas || []).push(hk);
         }
         moneda(sPared + 3, 0, tr.h1);
@@ -2297,9 +2299,10 @@
     const { eje, tramos, plataformas } = n, out = [];
     const aM = (s, lat) => { const i = Math.max(0, Math.min(eje.length - 2, Math.floor(s))), f = s - i, q = eje[i]; return { x: q.x + q.tx * f - q.tz * lat, z: q.z + q.tz * f + q.tx * lat }; };
     const suelo = (s, lat) => { const q = aM(s, lat); return alturaEn(esc, q.x, q.z); };
-    const W = n.ancho + 1.5;
-    // borde del suelo a la altura h al empezar (lado 0) o al acabar (lado 1) un tramo: el último punto con suelo
-    const borde = (tr, lado, h) => {
+    // borde del suelo a la altura h al empezar (lado 0) o al acabar (lado 1) un tramo: el último punto con suelo, a
+    // menos de W del eje (ANCHO/2: sobre la parte que se pisa, nunca en un lateral ni detrás de una pared)
+    const borde = (tr, lado, h, W) => {
+      W = W == null ? n.ancho / 2 : W;
       const pts = [], s0 = lado ? tr.s1 + 2.5 : tr.s0 - 2.5, ds = lado ? -0.05 : 0.05;
       for (let lat = -W; lat <= W + 1e-6; lat += 0.5) {
         if (suelo(s0, lat) < h - 0.3) continue;
@@ -2360,7 +2363,7 @@
           out.push({ tipo: 'escalon', desde: { x: r2(a.x), y: r2(tr.h0 + (k - 1) * tr.alto), z: r2(a.z) }, hasta: { x: r2(a.x), y: r2(tr.h0 + k * tr.alto), z: r2(a.z) }, distancia: 0, subida: r2(tr.alto), tramo: tramos.indexOf(tr) });
         }
       }
-      if (tr.tipo === 'grieta') cadena('grieta', tr, [borde(tr, 0, tr.h0), borde(tr, 1, tr.h1)]);
+      if (tr.tipo === 'grieta') cadena('grieta', tr, [borde(tr, 0, tr.h0, 1.5), borde(tr, 1, tr.h1, 1.5)]); // por el eje (franja de ±1,5 m)
       if (tr.tipo === 'abismo' || tr.tipo === 'lago') {
         const pls = plataformas.filter(q => q.tramo === tr).sort((a, b) => a.s - b.s).map(q => caja(q.el));
         cadena(tr.tipo === 'lago' ? 'poza' : 'abismo', tr, [borde(tr, 0, tr.h0)].concat(pls, [borde(tr, 1, tr.h1)]));

@@ -146,7 +146,8 @@ de plataformas y pilares).
   "distancia": 3.38,    // horizontal, de borde a borde (= |hasta − desde| en XZ)
   "subida": 0.72 }      // hasta.y − desde.y (negativa si se baja)
 ```
-Los escalones (`escalon`) se suben sin avanzar: `distancia` 0 y `desde`/`hasta` en el mismo punto, al pie del escalón. En la
+El despegue y la llegada en el suelo del terreno están siempre sobre la parte que se pisa, a menos de `ANCHO/2` del eje
+(en las grietas, a menos de 1,5 m del eje). Los escalones (`escalon`) se suben sin avanzar: `distancia` 0 y `desde`/`hasta` en el mismo punto, al pie del escalón. En la
 pared (`muro`), el primer salto es del suelo a la primera repisa (distancia 0) y el último, de la última repisa a lo alto.
 Forma de cada plataforma al medir (la cara de arriba, en `alturaEn + y + grosor`), según `props.estilo`:
 `islote` y `piedra` se dibujan **redondas** (elipse de semiejes `ancho/2` y `fondo/2`, girada `rotY`, con el borde
