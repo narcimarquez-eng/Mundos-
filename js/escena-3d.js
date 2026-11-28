@@ -943,6 +943,13 @@ export class Escena3D {
         const cx = Math.floor(x / 10), cz = Math.floor(z / 10);
         for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const l = celdas.get((cx + a) + ',' + (cz + b)); if (l) for (const m of l) if (Math.hypot(m.x - x, m.z - z) < lim) return true; }
         return false;
+      },
+      // distancia al borde del camino (hasta ~10 m; más allá, 99)
+      borde(x, z) {
+        const cx = Math.floor(x / 10), cz = Math.floor(z / 10);
+        let d = Infinity;
+        for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const l = celdas.get((cx + a) + ',' + (cz + b)); if (l) for (const m of l) d = Math.min(d, Math.hypot(m.x - x, m.z - z)); }
+        return d === Infinity ? 99 : d - c.ancho / 2;
       } };
     });
     return this._muestrasCaminos;

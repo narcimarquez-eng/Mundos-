@@ -97,6 +97,8 @@ El suelo se cubre de matas de hierba, trigo, flores, hierba alta o bambú, dibuj
 - **Automática:** sobre los suelos de hierba, hierba seca y musgo crece hierba sola, con claros, praderas de flores y matorral alto. Su densidad se cambia en *🖌 Pintar → Hierba y flores* («Hierba automática en todo el escenario»; 0 la quita).
 - **Pintada:** con el mismo pincel se pinta hierba, trigo, flores, hierba alta o bambú con su densidad, se vuelve a «Automático» o se pone «Sin vegetación». Mientras se pinta, el terreno se tiñe con lo que crece encima.
 - No crece en caminos, lagos, agua, pendientes fuertes ni en la plaza de los pueblos.
+- **Variedad:** el tamaño cambia por zonas (corros de hierba alta y claros de hierba corta) y la densidad por corros de unos 5 m. Junto a los caminos sale más corta, como pisada, y junto al agua más alta. Las flores van en matas sueltas pequeñas con alguna grande. Cada mata se inclina 5–15° al azar, algo más ladera abajo y hacia donde sopla el viento (nunca más de ~17°, para que no se note que son tarjetas planas); el trigo y el bambú casi rectos, la hierba alta algo más tumbada.
+- **Bajo los bosques** crece su **sotobosque** (en las propiedades del bosque): «Natural» pone hierba de sombra, más rala y oscura, con pocas flores y una orla de hierba alta en el borde; también puede ser hierba, hierba alta, flores, como el prado de fuera o suelo limpio, con su densidad. Lo pintado a mano con el pincel manda sobre el sotobosque.
 - Se dibuja solo alrededor de la cámara (calidad media: matas detalladas hasta 45 m y sencillas hasta 140 m; baja 26/85 m; alta 65/210 m), en teselas de 16 m que se calculan una vez. Desde muy arriba no se dibuja. En el visor se puede desactivar en ⚙ Ajustes.
 
 ### Modelos GLB
