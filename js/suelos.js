@@ -123,30 +123,83 @@ export function crearMezcla(res) {
   return t;
 }
 // Escribe en la mezcla el material de cada punto de la región (uno de los 24 canales a 255)
+// Además del material de cada punto: derrubios (grava) al pie de los cortados y hierba más clara (seca) en las crestas,
+// mezclados por encima de los suelos naturales (no de caminos, sendas ni baldosa). Solo cambia el aspecto, no las alturas.
+const SIN_DETALLE = new Set([3, 7, 8, 9, 13]); // tierra de las sendas, asfalto, barro, grava, baldosa
 export function actualizarMezcla(mezcla, esc, reg, rango) {
-  const r = esc.terreno.res, d = mezcla.image.data, capa = r * r * 4;
+  const t = esc.terreno, r = t.res, d = mezcla.image.data, capa = r * r * 4, h = t.alturas, p = E.paso(esc);
+  const pon = (k, ci, w) => { const o = (ci >> 2) * capa + k * 4 + (ci & 3); d[o] = Math.min(255, d[o] + w); };
+  const CAPA_GRAVA = CAPA_MATERIAL[9], CAPA_SECA = CAPA_MATERIAL[2];
   for (let j = reg.j0; j <= reg.j1; j++) for (let i = reg.i0; i <= reg.i1; i++) {
     const k = j * r + i;
     for (let c = 0; c < CAPAS_MEZCLA; c++) { const o = c * capa + k * 4; d[o] = d[o + 1] = d[o + 2] = d[o + 3] = 0; }
-    const ci = CAPA_MATERIAL[E.materialEn(esc, i, j, rango)] ?? 0;
-    d[(ci >> 2) * capa + k * 4 + (ci & 3)] = 255;
+    const mat = E.materialEn(esc, i, j, rango), ci = CAPA_MATERIAL[mat] ?? 0;
+    pon(k, ci, 255);
+    if (SIN_DETALLE.has(mat) || mat >= 14 || i < 3 || j < 3 || i > r - 4 || j > r - 4) continue;
+    const s0 = E.pendienteIdx(esc, i, j);
+    if (s0 > 0.75) continue; // en la pared misma, la roca
+    // pie de un cortado: algún punto a 2–3 celdas está mucho más alto y empinado
+    let pie = 0, sum = 0, n = 0;
+    for (const [a, b] of [[3, 0], [-3, 0], [0, 3], [0, -3], [2, 2], [-2, 2], [2, -2], [-2, -2]]) {
+      const kk = (j + b) * r + i + a, dh = h[kk] - h[k];
+      if (dh > p * 2.5 && E.pendienteIdx(esc, i + a, j + b) > 0.9) pie = Math.max(pie, Math.min(1, (dh - p * 2.5) / (p * 4)));
+      sum += h[kk]; n++;
+    }
+    if (pie > 0) pon(k, CAPA_GRAVA, Math.round(200 * pie));
+    // cresta: el punto está por encima de la media de alrededor (convexo) en un suelo de hierba
+    const cresta = h[k] - sum / n;
+    if ((mat === 1 || mat === 10) && cresta > 0.3) pon(k, CAPA_SECA, Math.round(Math.min(1, (cresta - 0.3) / 1.2) * 150));
   }
   mezcla.needsUpdate = true;
 }
 
-export function materialTerreno(suelos, mezcla, esc) {
+// opts.calidad 'baja' (móvil): sin relieve de detalle ni luz rebotada en la roca
+export function materialTerreno(suelos, mezcla, esc, opts) {
+  const baja = opts && opts.calidad === 'baja';
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 });
   const u = { uCapas: { value: suelos.capas }, uMezcla: { value: mezcla }, uTam: { value: esc.terreno.tam }, uRes: { value: esc.terreno.res }, uEscala: { value: ESCALA_TERRENO },
-    uTiempo: { value: 0 }, uSombraNubes: { value: 0 } };
+    uTiempo: { value: 0 }, uSombraNubes: { value: 0 },
+    uDirSol: { value: new THREE.Vector3(0.3, 0.8, 0.3) }, uRebote: { value: new THREE.Color('#5a4636') } }; // la escena los pone con la hora
   m.userData.u = u;
   m.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, u);
+    if (!baja) sh.defines = Object.assign(sh.defines || {}, { DETALLE_ROCA: 1 });
     sh.vertexShader = 'varying vec3 vPosMundo;\nvarying vec3 vNormMundo;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n vPosMundo = (modelMatrix * vec4(transformed, 1.0)).xyz;\n vNormMundo = normalize(mat3(modelMatrix) * objectNormal);');
     sh.fragmentShader = `varying vec3 vPosMundo; varying vec3 vNormMundo;
       uniform highp sampler2DArray uMezcla;
       uniform float uTam, uRes, uEscala, uTiempo, uSombraNubes;
+      uniform vec3 uDirSol, uRebote;
+      float paredT;
       ${GLSL_CAPA}
-    ` + sh.fragmentShader.replace('#include <map_fragment>', `
+    ` + sh.fragmentShader
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      #ifdef DETALLE_ROCA
+      {
+        // relieve de detalle en la roca: la normal se inclina con el gradiente de un ruido en el plano de la pared
+        vec3 nW = normalize(vNormMundo);
+        float pr = smoothstep(0.35, 0.7, 1.0 - abs(nW.y));
+        if (pr > 0.01) {
+          bool ejeX = abs(nW.x) > abs(nW.z);
+          vec2 pq = (ejeX ? vPosMundo.zy : vPosMundo.xy) * 0.85;
+          float e = 0.12, n0 = ruidoSuelo(pq) + 0.5 * ruidoSuelo(pq * 2.7 + 3.1);
+          float du = ruidoSuelo(pq + vec2(e, 0.0)) + 0.5 * ruidoSuelo((pq + vec2(e, 0.0)) * 2.7 + 3.1) - n0;
+          float dv = ruidoSuelo(pq + vec2(0.0, e)) + 0.5 * ruidoSuelo((pq + vec2(0.0, e)) * 2.7 + 3.1) - n0;
+          vec3 T = ejeX ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0), B = vec3(0.0, 1.0, 0.0);
+          vec3 pert = (T * du + B * dv) / e * 0.22 * pr;
+          normal = normalize(normal - mat3(viewMatrix) * pert);
+        }
+      }
+      #endif`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      #ifdef DETALLE_ROCA
+      {
+        // luz rebotada: a contraluz (sol bajo por detrás) las paredes no se quedan negras
+        vec3 nW = normalize(vNormMundo);
+        float contra = clamp(-dot(nW, normalize(uDirSol)), 0.0, 1.0) * smoothstep(0.3, 0.7, 1.0 - abs(nW.y));
+        totalEmissiveRadiance += diffuseColor.rgb * uRebote * contra * 0.55;
+      }
+      #endif`)
+      .replace('#include <map_fragment>', `
       {
         // borde de las manchas un poco irregular para que no se vea la rejilla
         vec2 q = vPosMundo.xz;
@@ -173,6 +226,9 @@ export function materialTerreno(suelos, mezcla, esc) {
         // estratos: franjas horizontales algo onduladas en las paredes
         float estrato = 0.86 + 0.2 * smoothstep(-0.4, 0.4, sin(vPosMundo.y * 0.55 + ruidoSuelo(q * 0.03) * 5.0)) + 0.06 * sin(vPosMundo.y * 2.1);
         diffuseColor.rgb *= mix(1.0, estrato, pared);
+        // variación a gran escala (manchas de 50–150 m), algo más cálidas o más frías, para que no se vea repetido
+        float mg = ruidoSuelo(q * 0.009 + 11.0) * 0.6 + ruidoSuelo(q * 0.018 - 4.0) * 0.4;
+        diffuseColor.rgb *= mix(vec3(0.9, 0.92, 0.95), vec3(1.07, 1.03, 0.95), mg);
         // sombras de las nubes que pasan (manchas grandes que se mueven con el viento)
         if (uSombraNubes > 0.01) {
           vec2 qn = q * 0.0035 + uTiempo * vec2(0.012, 0.005);
@@ -181,7 +237,7 @@ export function materialTerreno(suelos, mezcla, esc) {
         }
       }`);
   };
-  m.customProgramCacheKey = () => 'terreno-capas-5';
+  m.customProgramCacheKey = () => 'terreno-capas-6' + (baja ? 'b' : '');
   return m;
 }
 

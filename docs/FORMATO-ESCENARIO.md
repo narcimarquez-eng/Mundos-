@@ -93,6 +93,7 @@ Los puntos son de control: la línea real es una curva Catmull-Rom que pasa por 
 | `andamio` | punto | `ancho × fondo` girado `rotY`; tablones de `grosor` a las alturas `niveles` (m sobre el suelo, separados ≤ 2 m), que se atraviesan desde abajo. |
 | `solar` | punto | Solar reservado (`huella`): el pueblo no pone allí casas, calles ni árboles. No se dibuja. |
 | `gema` | punto | `orden, color, tam`. Coleccionable de los desvíos del mundo pequeño (a `y` m sobre el suelo, como la moneda). |
+| `adorno` | punto | Decoración que solo se ve (sin sólido ni colisión): `tipo` (`valla`, `murete`, `ruina`, `carro`, `pozo`, `farol`, `tendedero`, `banderines`, `seta`, `tronco`, `hito`, `cantos`, `huesos`, `fumarola`, `cactus`), `largo` (m, para vallas, muretes, ruinas, cuerdas y troncos), `detalle` (1 siempre; 2 no se dibuja en calidad baja) y `semilla`. La plantilla de plataformas en el mundo pequeño los pone fuera de la parte pisable. |
 | `inicio` | punto | `color`. Salida del jugador, mirando a `rotY`. |
 | `meta` | punto | `ancho, alto`. Arco de meta. |
 | `checkpoint` | punto | `orden, ancho, alto, color` |

@@ -35,16 +35,20 @@ export function materialAgua(opts) {
     uFlujo: { value: new THREE.Vector2(...(opts.flujo || [0.6, -0.8])) },
     uSomero: { value: new THREE.Color(opts.colorSomero || '#6fa7a0') },
     uHondo: { value: new THREE.Color(opts.colorHondo || '#123c4a') },
-    uHondura: { value: opts.hondura || 2.0 } // metros a partir de los cuales el agua ya es «honda»
+    uHondura: { value: opts.hondura || 2.0 }, // metros a partir de los cuales el agua ya es «honda»
+    uDirSol: { value: new THREE.Vector3(0.3, 0.8, 0.3) }, uColorSol: { value: new THREE.Color('#fff4e0') } // la escena los pone con la hora
   };
   m.userData.u = u;
+  const baja = opts.calidad === 'baja';
   m.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, u);
-    sh.vertexShader = 'attribute float aProf;\nvarying float vProf;\nvarying vec3 vPosAgua;\n' + sh.vertexShader
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\n vProf = aProf;')
+    if (!baja) sh.defines = Object.assign(sh.defines || {}, { AGUA_DETALLE: 1 });
+    sh.vertexShader = 'attribute float aProf;\nattribute float aOrilla;\nvarying float vProf;\nvarying float vOrilla;\nvarying vec3 vPosAgua;\n' + sh.vertexShader
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n vProf = aProf; vOrilla = aOrilla;')
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n vPosAgua = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     sh.fragmentShader = `uniform float uTiempoAgua; uniform vec2 uFlujo; uniform vec3 uSomero; uniform vec3 uHondo; uniform float uHondura;
-      varying float vProf; varying vec3 vPosAgua;
+      uniform vec3 uDirSol, uColorSol;
+      varying float vProf; varying float vOrilla; varying vec3 vPosAgua;
       float ruidoAgua(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
         float a = fract(sin(dot(i, vec2(127.1, 311.7))) * 43758.5453), b = fract(sin(dot(i + vec2(1.0, 0.0), vec2(127.1, 311.7))) * 43758.5453);
         float c = fract(sin(dot(i + vec2(0.0, 1.0), vec2(127.1, 311.7))) * 43758.5453), d = fract(sin(dot(i + vec2(1.0, 1.0), vec2(127.1, 311.7))) * 43758.5453);
@@ -55,17 +59,35 @@ export function materialAgua(opts) {
           float h = max(vProf, 0.0);
           float fondo = smoothstep(0.0, uHondura, h);
           diffuseColor.rgb = mix(uSomero, uHondo, fondo);
+          // lo muy hondo, aún más oscuro (la luz se apaga con la profundidad)
+          diffuseColor.rgb *= mix(1.0, 0.55, smoothstep(uHondura, uHondura * 4.0, h));
           diffuseColor.a = mix(0.45, 0.93, smoothstep(0.0, uHondura * 0.5, h));
           // espuma solo en el filo de la orilla, a manchas que se mueven con el agua
           float r = ruidoAgua(vPosAgua.xz * 1.6 + uFlujo * uTiempoAgua * 0.6);
           float esp = (1.0 - smoothstep(0.0, 0.06 + r * 0.06, h)) * smoothstep(0.55, 0.85, r);
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.9, 0.9), esp * 0.6);
           diffuseColor.a = max(diffuseColor.a, esp * 0.7);
+          #ifdef AGUA_DETALLE
+          // espuma alrededor de lo que sale del agua (pilares, piedras, orillas): vOrilla = 1 junto a tierra seca
+          float r2 = ruidoAgua(vPosAgua.xz * 2.3 - uFlujo * uTiempoAgua * 0.9);
+          float esp2 = vOrilla * smoothstep(0.45, 0.8, r2 * 0.6 + vOrilla * 0.5);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.93, 0.93), esp2 * 0.55);
+          diffuseColor.a = max(diffuseColor.a, esp2 * 0.6);
+          #endif
           diffuseColor.a *= smoothstep(-0.3, 0.02, vProf); // donde la malla queda fuera del agua (hondura negativa), desaparece
         }`)
-      .replace('#include <normal_fragment_maps>', MAPA_N);
+      .replace('#include <normal_fragment_maps>', MAPA_N)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        #ifdef AGUA_DETALLE
+        {
+          // destello del sol: reflejo muy concentrado de su dirección (dorado a la hora dorada, con su color)
+          vec3 V = normalize(vViewPosition), L = normalize(mat3(viewMatrix) * uDirSol);
+          float g = pow(max(dot(reflect(-L, normal), -V), 0.0), 320.0);
+          totalEmissiveRadiance += uColorSol * g * 3.5 * step(0.0, uDirSol.y);
+        }
+        #endif`);
   };
-  m.customProgramCacheKey = () => 'agua-v3';
+  m.customProgramCacheKey = () => 'agua-v4' + (baja ? 'b' : '');
   return m;
 }
 
@@ -79,6 +101,17 @@ export function ponerHondura(geo, esc, nivel, aMundo) {
     prof[i] = E.dentro(esc, w.x, w.z) ? n - E.alturaEn(esc, w.x, w.z) : 30;
   }
   geo.setAttribute('aProf', new THREE.BufferAttribute(prof, 1));
+  // aOrilla: 1 si hay tierra seca a menos de 1,5 m (0,5 a menos de 3 m): ahí va la espuma de pilares y piedras
+  const ori = new Float32Array(p.count);
+  for (let i = 0; i < p.count; i++) {
+    if (prof[i] <= 0) { ori[i] = 1; continue; }
+    const w = aMundo ? aMundo(p.getX(i), p.getZ(i)) : { x: p.getX(i), z: p.getZ(i) }, n = typeof nivel === 'function' ? nivel(i) : nivel;
+    let o = 0;
+    for (let k = 0; k < 8 && o < 1; k++) { const a = k * Math.PI / 4;
+      for (const [d, v] of [[1.5, 1], [3, 0.5]]) { const x = w.x + Math.cos(a) * d, z = w.z + Math.sin(a) * d; if (E.dentro(esc, x, z) && E.alturaEn(esc, x, z) > n) { o = Math.max(o, v); break; } } }
+    ori[i] = o;
+  }
+  geo.setAttribute('aOrilla', new THREE.BufferAttribute(ori, 1));
   return geo;
 }
 

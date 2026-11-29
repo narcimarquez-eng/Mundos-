@@ -283,6 +283,15 @@
     campos: [NUM('ancho', 'Ancho', 0.5, 20, 0.1), NUM('fondo', 'Fondo', 0.5, 10, 0.1), NUM('grosor', 'Grosor de los tablones', 0.05, 1, 0.01)] });
   // Solar reservado (props.huella): el pueblo no pone allí casas, calles ni árboles. No se dibuja.
   registrarTipo({ id: 'solar', nombre: 'Solar reservado', icono: '▭', grupo: 'rpg', props: { huella: [10, 10] }, campos: [] });
+  // Adorno (solo se ve; no es sólido): valla de madera, murete, ruina, carro, pozo, farol, tendedero, banderines, seta,
+  // tronco caído, hito de piedras, cantos, huesos, fumarola (piedra volcánica que humea) o cactus. largo: para los que van
+  // en línea (valla, murete, ruina, tendedero, banderines, tronco), a lo largo de su X local. detalle: 1 siempre, 2 solo
+  // con calidad media o alta (en el móvil no se dibuja).
+  const ADORNOS = [['valla', 'Valla de madera'], ['murete', 'Murete de piedra'], ['ruina', 'Ruina'], ['carro', 'Carro'], ['pozo', 'Pozo'], ['farol', 'Farol'],
+    ['tendedero', 'Tendedero'], ['banderines', 'Banderines'], ['seta', 'Setas'], ['tronco', 'Tronco caído'], ['hito', 'Hito de piedras'], ['cantos', 'Cantos'],
+    ['huesos', 'Huesos'], ['fumarola', 'Fumarola'], ['cactus', 'Cactus']];
+  registrarTipo({ id: 'adorno', nombre: 'Adorno', icono: '🪵', grupo: 'naturaleza', props: { tipo: 'tronco', largo: 4, detalle: 1, semilla: 1 },
+    campos: [{ k: 'tipo', n: 'Tipo', t: 'sel', op: ADORNOS }, NUM('largo', 'Largo', 0.5, 40, 0.1), NUM('detalle', 'Detalle (2 = no en el móvil)', 1, 2, 1)] });
   registrarTipo({ id: 'gema', nombre: 'Gema', icono: '💎', grupo: 'juego', props: { orden: 1, color: '#3fb6c8', tam: 0.8 },
     campos: [NUM('orden', 'Orden', 1, 99, 1), COLOR('color'), NUM('tam', 'Tamaño', 0.2, 5, 0.1)] });
   registrarTipo({ id: 'inicio', nombre: 'Punto de inicio', icono: '🚩', grupo: 'juego', props: { color: '#2ecc71' }, campos: [COLOR('color')] });
@@ -3288,8 +3297,72 @@
       g => Object.assign({ radio: g.int(4, 7), especie: g.pick(pal.especies), densidad: g.range(6, 12), tamano: 0.45, altoMin: 1.5, altoMax: 3, nombre: 'Matorral' }, props));
     for (let k = 0; k < 6; k++) { const s2 = buscarSitio(esc, rng, (x, z) => { const d = dR(x, z); return d > A + 13 && d < 50 && debajo(x, z) && libre(x, z, 8); }, 400); if (s2) crearElemento(esc, 'rocas', s2.x, s2.z, { radio: rng.int(5, 10), cantidad: rng.int(6, 12), tamMin: 0.6, tamMax: 2.8, semilla: rng.int(1, 9999) }); }
     for (let k = 0; k < 3; k++) { const s2 = buscarSitio(esc, rng, (x, z) => { const d = dR(x, z); return d > A + 25 && d < 70 && debajo(x, z, 4) && libre(x, z, 20); }, 400); if (s2) crearElemento(esc, 'riscos', s2.x, s2.z, { radio: rng.int(14, 22), cantidad: rng.int(2, 4), altoMin: 3, altoMax: 9, piedra: 'auto', pendiente: true, semilla: rng.int(1, 99999) }); }
+    // 9. Vida junto a la ruta, en el pueblo, el valle y las cumbres (adornos, que solo se ven), según el bioma
+    adornarMundo(esc, rng, nivel, { dR, debajo, libre, llanito, pueblos, lagos, C, Rm, pal });
     // y bosques en manchas por todo el valle, hasta el pie de las montañas
     bosquesDonde(esc, rng, 12, (x, z) => dR(x, z) > 60 && llanito(x, z) && libre(x, z, 25), g => Object.assign({ radio: g.int(18, 40), especie: g.pick(pal.especies), densidad: g.range(pal.densidad[0], pal.densidad[1] * 1.3) }, props));
+  }
+
+  // Adornos del mundo pequeño (elemento 'adorno', no son sólidos): nada sobre la parte que se pisa (a más de ANCHO + 2 m del
+  // eje, o fuera de la ruta) ni más alto que la ruta de al lado
+  function adornarMundo(esc, rng, nivel, h) {
+    const { dR, debajo, libre, llanito, pueblos, lagos, C, Rm, pal } = h, A = nivel.ancho, eje = nivel.eje, bioma = esc.terreno.bioma;
+    const aM = (s, lat) => { const i = Math.max(0, Math.min(eje.length - 2, Math.floor(s))), f = s - i, q = eje[i]; return { x: q.x + q.tx * f - q.tz * lat, z: q.z + q.tz * f + q.tx * lat, rot: Math.round(Math.atan2(q.tx, q.tz) * 180 / Math.PI) }; };
+    const pon = (tipo, x, z, rot, props) => { const e = crearElemento(esc, 'adorno', Math.round(x * 10) / 10, Math.round(z * 10) / 10, Object.assign({ tipo, semilla: rng.int(1, 99999) }, props || {})); e.rotY = ((rot || 0) % 360 + 360) % 360; return e; };
+    const enPueblo = (x, z) => pueblos.some(pu => dentroTerrenoPueblo(pu, x, z));
+    // a) Junto a la ruta, en los llanos y rampas (no en el pueblo): a un lado o al otro, fuera de lo que se pisa
+    const PORBIOMA = { desierto: ['cantos', 'huesos', 'cactus', 'cantos', 'murete'], volcanico: ['cantos', 'fumarola', 'cantos', 'hito', 'fumarola'],
+      nevado: ['cantos', 'tronco', 'hito', 'cantos', 'valla'], otono: ['seta', 'tronco', 'cantos', 'valla', 'seta'] }[bioma] || ['cantos', 'seta', 'tronco', 'valla', 'cantos', 'murete'];
+    for (const tr of nivel.tramos) {
+      if (!(tr.tipo === 'llano' || tr.tipo === 'rampa' || tr.tipo === 'escalones') || tr.inicio) continue;
+      for (let u = tr.s0 + 3; u < tr.s1 - 2; u += rng.range(9, 16)) {
+        const lado = rng.next() < 0.5 ? 1 : -1, lat = lado * (A + rng.range(2.2, 3.5)), q = aM(u, lat);
+        if (enPueblo(q.x, q.z) || !debajo(q.x, q.z, 0.3)) continue;
+        const tipo = tr.cumbre && rng.next() < 0.5 ? 'hito' : rng.pick(PORBIOMA);
+        pon(tipo, q.x, q.z, q.rot + (tipo === 'valla' || tipo === 'murete' || tipo === 'tronco' ? 90 : rng.int(0, 359)), { largo: Math.round(rng.range(3, 6) * 10) / 10, detalle: tipo === 'cantos' ? 2 : 1 });
+      }
+    }
+    // b) En el pueblo, junto a la calle de los tejados: faroles a los dos lados, tendederos y banderines entre ellos, un
+    // pozo y un carro cerca de la plaza
+    if (pueblos.length) {
+      const pu = pueblos[0], casas = esc.elementos.filter(e => e.tipo === 'casa');
+      const tejados = nivel.tramos.find(tr => tr.tipo === 'tejados');
+      if (tejados) for (let u = tejados.s0 - 10; u < tejados.s1 - 2; u += 9) {
+        if (u < 0) continue;
+        for (const lado of [-1, 1]) { const q = aM(u, lado * (A + 1.6)); if (enPueblo(q.x, q.z)) pon('farol', q.x, q.z, q.rot, { detalle: 1 }); }
+        if (rng.next() < 0.5) { const q = aM(u + 4.5, (rng.next() < 0.5 ? 1 : -1) * (A + 2.2)); if (enPueblo(q.x, q.z)) pon(rng.next() < 0.5 ? 'tendedero' : 'banderines', q.x, q.z, q.rot, { largo: 5, detalle: 2 }); }
+      }
+      for (const tipo of ['pozo', 'carro', 'carro']) {
+        const s2 = buscarSitio(esc, rng, (x, z) => { const d = Math.hypot(x - pu.x, z - pu.z); return d > 22 && d < 55 && dR(x, z) > A + 6 && casas.every(c => Math.hypot(c.x - x, c.z - z) > 8); }, 200);
+        if (s2) pon(tipo, s2.x, s2.z, rng.int(0, 359), { detalle: tipo === 'pozo' ? 1 : 2 });
+      }
+    }
+    // c) En el valle: ruinas, cercas de madera, troncos y setas al borde de los bosques; hitos en la montaña del centro
+    for (let k = 0; k < 4; k++) {
+      const s2 = buscarSitio(esc, rng, (x, z) => dR(x, z) > A + 25 && llanito(x, z, 0.3) && libre(x, z, 8) && !enPueblo(x, z), 300);
+      if (!s2) continue;
+      const tipo = k < 2 ? 'ruina' : bioma === 'desierto' ? 'murete' : 'valla', rot = rng.int(0, 179);
+      pon(tipo, s2.x, s2.z, rot, { largo: Math.round(rng.range(5, 10) * 10) / 10 });
+      if (tipo === 'ruina') pon('ruina', s2.x + Math.cos(rot * Math.PI / 180) * 3, s2.z - Math.sin(rot * Math.PI / 180) * 3, rot + 90, { largo: Math.round(rng.range(3, 6) * 10) / 10, detalle: 2 });
+    }
+    let nBorde = 0;
+    for (const b of esc.elementos.filter(e => e.tipo === 'bosque' && e.props.radio < 30)) {
+      for (let k = 0; k < 2 && nBorde < 22; k++) {
+        const a = rng.next() * Math.PI * 2, x = b.x + Math.cos(a) * b.props.radio * 1.05, z = b.z + Math.sin(a) * b.props.radio * 1.05;
+        if (dR(x, z) < A + 4 || !debajo(x, z, 0.5)) continue;
+        const tipo = bioma === 'desierto' ? 'huesos' : bioma === 'volcanico' ? 'fumarola' : rng.pick(['tronco', 'seta', 'seta']);
+        pon(tipo, x, z, rng.int(0, 359), { largo: Math.round(rng.range(3, 5) * 10) / 10, detalle: 2 }); nBorde++;
+      }
+    }
+    for (let k = 0; k < 3; k++) { const a = rng.next() * Math.PI * 2, rr = Rm * rng.range(0.1, 0.35); pon('hito', C.x + Math.cos(a) * rr, C.z + Math.sin(a) * rr, rng.int(0, 359), { detalle: 1 }); }
+    // d) Lo de cada bioma por el valle: cactus y huesos en el desierto, fumarolas en el volcán
+    if (bioma === 'desierto' || bioma === 'volcanico') for (let k = 0; k < 14; k++) {
+      const s2 = buscarSitio(esc, rng, (x, z) => dR(x, z) > A + 8 && libre(x, z, 3) && !enPueblo(x, z) && debajo(x, z, 1), 200);
+      if (s2) pon(bioma === 'desierto' ? (k % 3 ? 'cactus' : 'huesos') : (k % 2 ? 'fumarola' : 'cantos'), s2.x, s2.z, rng.int(0, 359), { detalle: k % 2 ? 2 : 1 });
+    }
+    // e) Matorrales en flor por el valle (bosquecillos bajos con sotobosque de flores; no en el desierto ni la lava)
+    if (bioma !== 'desierto' && bioma !== 'volcanico') bosquesDonde(esc, rng, 8, (x, z) => { const d = dR(x, z); return d > A + 9 && d < 50 && debajo(x, z) && libre(x, z, 5) && !enPueblo(x, z); },
+      g => ({ radio: g.int(3, 5), especie: g.pick(pal.especies), densidad: g.range(8, 14), tamano: 0.35, altoMin: 1, altoMax: 2.2, sotobosque: bioma === 'nevado' ? 'nada' : 'flores', densidadSoto: 0.9, nombre: 'Arbustos en flor' }));
   }
 
   registrarPlantilla({ id: 'plataformas_lago', nombre: 'Plataformas flotantes', icono: '🍄', desc: 'Lago con una cadena de plataformas flotantes que suben hasta la meta (solo plataformas).',

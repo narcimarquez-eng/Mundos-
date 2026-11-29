@@ -489,7 +489,8 @@ registrarDibujo('riscos', (el, ctx) => {
 // Lámina de agua rectangular (pozas, el río del cañón): a la altura del elemento; solo se ve donde el suelo queda debajo
 registrarDibujo('agua', (el, ctx) => {
   const p = el.props;
-  const geo = new THREE.PlaneGeometry(p.ancho, p.largo, Math.max(2, Math.ceil(p.ancho / 3)), Math.max(2, Math.ceil(p.largo / 3))).rotateX(-Math.PI / 2);
+  // (cada 1,5 m: la espuma alrededor de pilares y piedras se ve por vértice)
+  const geo = new THREE.PlaneGeometry(p.ancho, p.largo, Math.max(2, Math.ceil(p.ancho / 1.5)), Math.max(2, Math.ceil(p.largo / 1.5))).rotateX(-Math.PI / 2);
   const uvs = geo.attributes.uv, pos = geo.attributes.position;
   for (let i = 0; i < pos.count; i++) uvs.setXY(i, pos.getX(i) / 9, pos.getZ(i) / 9);
   const t = (el.rotY || 0) * DEG, c = Math.cos(t), sn = Math.sin(t);
@@ -786,6 +787,86 @@ registrarDibujo('andamio', (el) => {
   return g;
 });
 registrarDibujo('solar', () => new THREE.Group());
+// Adornos (solo se ven): con las fotos de la biblioteca y colores apagados. Los de detalle 2 no se dibujan en calidad baja.
+const MAT_AD = {};
+const matAd = (k, f) => MAT_AD[k] || (MAT_AD[k] = f());
+registrarDibujo('adorno', (el, ctx) => {
+  const p = el.props, g = new THREE.Group();
+  if (p.detalle > 1 && ctx.calidad === 'baja') return g;
+  const rnd = E.mulberry32(p.semilla || 1), L = p.largo || 4;
+  const madera = matFoto('madera/t08', '#ffffff'), tabla = matFoto('madera/t03', '#ffffff'), piedra = matFoto('piedra/t05', '#ffffff');
+  const caja = (w, h, d, m, x, y, z, ry) => { const b = malla(uvEnMetros(new THREE.BoxGeometry(w, h, d), 1), m); b.position.set(x, y, z); if (ry) b.rotation.y = ry; g.add(b); return b; };
+  const cil = (r1, r2, h, m, x, y, z, seg) => { const c = malla(new THREE.CylinderGeometry(r1, r2, h, seg || 8), m); c.position.set(x, y, z); g.add(c); return c; };
+  const roca = (tam, x, y, z, piedraTipo) => { const m = malla(geoRocaForma(formaAzar(rnd), Math.floor(rnd() * 3)), materialRoca(piedraTipo || 'granito')); m.scale.set(tam, tam * (0.5 + rnd() * 0.4), tam * (0.8 + rnd() * 0.4)); m.position.set(x, y, z); m.rotation.y = rnd() * 6.28; g.add(m); return m; };
+  switch (p.tipo) {
+    case 'valla': { const n = Math.max(2, Math.round(L / 1.6)); for (let k = 0; k <= n; k++) caja(0.12, 1.1, 0.12, madera, -L / 2 + k * L / n, 0.45, 0, (rnd() - 0.5) * 0.1); for (const y of [0.45, 0.85]) caja(L, 0.08, 0.05, tabla, 0, y, 0.07); break; }
+    case 'murete': caja(L, 0.8 + rnd() * 0.3, 0.55, piedra, 0, 0.3, 0); break;
+    case 'ruina': { const n = Math.max(2, Math.round(L / 1.5)); for (let k = 0; k < n; k++) { const h = 0.6 + rnd() * 2.4; caja(L / n + 0.02, h, 0.7, matFoto('piedra/t01', '#e8e2d8'), -L / 2 + (k + 0.5) * L / n, h / 2 - 0.2, 0); } break; }
+    case 'carro': {
+      caja(2.2, 0.5, 1.3, tabla, 0, 0.95, 0); caja(2.3, 0.08, 1.4, madera, 0, 0.7, 0);
+      for (const sx of [-0.6, 0.6]) for (const sz of [-0.72, 0.72]) { const r = malla(new THREE.CylinderGeometry(0.5, 0.5, 0.08, 14), madera); r.rotation.x = Math.PI / 2; r.position.set(sx, 0.5, sz); g.add(r); }
+      for (const sz of [-0.4, 0.4]) caja(1.8, 0.06, 0.06, madera, 1.9, 0.6, sz);
+      g.rotation.z = 0; break;
+    }
+    case 'pozo': {
+      const anillo = malla(uvEnMetros(new THREE.CylinderGeometry(0.9, 0.95, 0.9, 16, 1, true).translate(0, 0.35, 0), 1), matFoto('piedra/t06', '#ffffff', { side: THREE.DoubleSide })); g.add(anillo);
+      const agua = new THREE.Mesh(new THREE.CircleGeometry(0.85, 16).rotateX(-Math.PI / 2), matAd('aguaPozo', () => new THREE.MeshStandardMaterial({ color: '#1e2a2e', roughness: 0.1 }))); agua.position.y = 0.3; g.add(agua);
+      for (const sx of [-0.85, 0.85]) caja(0.12, 2.0, 0.12, madera, sx, 1.0, 0);
+      const techo = malla(uvEnMetros(new THREE.BoxGeometry(2.1, 0.08, 1.4), 1), matFoto('tejados/t01', '#ffffff')); techo.position.y = 2.05; g.add(techo);
+      const cubo = cil(0.15, 0.12, 0.25, matAd('cubo', () => new THREE.MeshStandardMaterial({ color: '#6a5034', roughness: 0.8 })), 0, 1.2, 0); break;
+    }
+    case 'farol': {
+      cil(0.05, 0.07, 3, matAd('hierro', () => new THREE.MeshStandardMaterial({ color: '#2a2a2a', metalness: 0.6, roughness: 0.5 })), 0, 1.5, 0);
+      const luz = caja(0.3, 0.42, 0.3, matAd('farolLuz', () => new THREE.MeshStandardMaterial({ color: '#3a2a10', emissive: '#ffbf6a', emissiveIntensity: 1.4, roughness: 0.6 })), 0, 3.15, 0);
+      caja(0.38, 0.06, 0.38, matAd('hierro', () => null), 0, 3.4, 0); luz.castShadow = false; break;
+    }
+    case 'tendedero': case 'banderines': {
+      for (const sx of [-L / 2, L / 2]) caja(0.08, 2.4, 0.08, madera, sx, 1.2, 0);
+      const cuerda = caja(L, 0.015, 0.015, matAd('cuerda', () => new THREE.MeshStandardMaterial({ color: '#cfc3a8' })), 0, 2.25, 0); cuerda.castShadow = false;
+      const COL = ['#b5653a', '#e8e2d4', '#5a6e7a', '#8a7a4a', '#a85a5a', '#6a7a5a'];
+      const n = p.tipo === 'banderines' ? Math.round(L / 0.5) : 4;
+      for (let k = 0; k < n; k++) {
+        const x = -L / 2 + (k + 0.5) * L / n, c = COL[Math.floor(rnd() * COL.length)];
+        const mt = matAd('tela' + c, () => new THREE.MeshStandardMaterial({ color: c, roughness: 0.95, side: THREE.DoubleSide }));
+        if (p.tipo === 'banderines') { const tri = new THREE.BufferGeometry(); tri.setAttribute('position', new THREE.Float32BufferAttribute([-0.18, 0, 0, 0.18, 0, 0, 0, -0.35, 0], 3)); tri.computeVertexNormals(); const m = malla(tri, mt); m.position.set(x, 2.24 - Math.sin((k + 0.5) / n * Math.PI) * 0.2, 0); g.add(m); }
+        else { const m = malla(new THREE.PlaneGeometry(0.6 + rnd() * 0.4, 0.5 + rnd() * 0.5), mt); m.position.set(x, 1.95, 0); g.add(m); }
+      }
+      break;
+    }
+    case 'seta': for (let k = 0; k < 3 + Math.floor(rnd() * 3); k++) {
+      const x = (rnd() - 0.5) * 1.2, z = (rnd() - 0.5) * 1.2, s = 0.12 + rnd() * 0.12;
+      cil(s * 0.3, s * 0.4, s * 1.2, matAd('pieSeta', () => new THREE.MeshStandardMaterial({ color: '#e0d6c0' })), x, s * 0.6, z, 6);
+      const c = malla(new THREE.SphereGeometry(s, 10, 6, 0, 6.29, 0, Math.PI / 2).scale(1, 0.55, 1), matAd('somSeta', () => new THREE.MeshStandardMaterial({ color: '#8a4a2c', roughness: 0.7 }))); c.position.set(x, s * 1.2, z); g.add(c);
+    } break;
+    case 'tronco': {
+      const r = 0.25 + rnd() * 0.15, t = malla(uvEnMetros(new THREE.CylinderGeometry(r, r * 1.1, L, 12, 1, true), 1), madera); t.rotation.z = Math.PI / 2; t.position.y = r * 0.8; g.add(t);
+      for (const sx of [-L / 2, L / 2]) { const tapa = malla(new THREE.CircleGeometry(r, 12), matFoto('madera/t02', '#ffffff')); tapa.rotation.y = sx > 0 ? Math.PI / 2 : -Math.PI / 2; tapa.position.set(sx, r * 0.8, 0); g.add(tapa); }
+      break;
+    }
+    case 'hito': { let y = 0; for (let k = 0; k < 5; k++) { const tam = 0.55 - k * 0.08; const m = roca(tam, (rnd() - 0.5) * 0.08, y + tam * 0.25, (rnd() - 0.5) * 0.08, 'gris'); m.scale.y = tam * 0.45; y += tam * 0.42; } break; }
+    case 'cantos': for (let k = 0; k < 5; k++) roca(0.2 + rnd() * 0.45, (rnd() - 0.5) * 2.5, 0.05, (rnd() - 0.5) * 2.5, ctx.esc.terreno.bioma === 'volcanico' ? 'oscura' : ctx.esc.terreno.bioma === 'desierto' ? 'ocre' : 'granito'); break;
+    case 'huesos': {
+      const hueso = matAd('hueso', () => new THREE.MeshStandardMaterial({ color: '#d9d0bc', roughness: 0.85 }));
+      for (let k = 0; k < 4; k++) { const b = cil(0.04, 0.05, 0.5 + rnd() * 0.5, hueso, (rnd() - 0.5) * 1.2, 0.05, (rnd() - 0.5) * 1.2, 5); b.rotation.z = Math.PI / 2; b.rotation.y = rnd() * 6.28; }
+      const cr = malla(new THREE.SphereGeometry(0.18, 8, 6).scale(1, 0.8, 1.3), hueso); cr.position.set(0.3, 0.12, 0); g.add(cr); break;
+    }
+    case 'fumarola': {
+      for (let k = 0; k < 4; k++) roca(0.35 + rnd() * 0.4, (rnd() - 0.5) * 1.4, 0.05, (rnd() - 0.5) * 1.4, 'oscura');
+      const n = 26, pos = new Float32Array(n * 3), sem = []; for (let k = 0; k < n; k++) sem.push([rnd() - 0.5, rnd(), rnd() - 0.5]);
+      const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      const pts = new THREE.Points(geo, matAd('humo', () => new THREE.PointsMaterial({ color: '#cfc8c0', size: 0.9, transparent: true, opacity: 0.25, depthWrite: false }))); pts.frustumCulled = false; g.add(pts);
+      g.userData.animar = t => { for (let k = 0; k < n; k++) { const f = (t * 0.12 + sem[k][1]) % 1; pos[k * 3] = sem[k][0] * (0.4 + f * 1.6); pos[k * 3 + 1] = 0.3 + f * 4; pos[k * 3 + 2] = sem[k][2] * (0.4 + f * 1.6); } geo.attributes.position.needsUpdate = true; };
+      g.userData.animar(0); break;
+    }
+    case 'cactus': {
+      const verde = matAd('cactus', () => new THREE.MeshStandardMaterial({ color: '#5a6e3e', roughness: 0.8 })), H = 1.6 + rnd() * 1.6;
+      cil(0.18, 0.2, H, verde, 0, H / 2, 0, 10);
+      for (const lado of [-1, 1]) if (rnd() < 0.75) { const y = H * (0.35 + rnd() * 0.3), b = cil(0.12, 0.12, 0.5, verde, lado * 0.35, y, 0, 8); b.rotation.z = Math.PI / 2; cil(0.12, 0.12, 0.7, verde, lado * 0.55, y + 0.35, 0, 8); }
+      break;
+    }
+  }
+  return g;
+});
 // Zona resbaladiza y casas: la zona solo es un dato para el juego (el suelo ya tiene su material); no se dibuja
 registrarDibujo('zona_deslizar', () => new THREE.Group());
 registrarDibujo('luz', (el, ctx) => {
@@ -1198,6 +1279,7 @@ export class Escena3D {
     this.scene.fog.color.copy(niebla);
     this.scene.background = niebla.clone();
     this._dia = dia; this._ocaso = ocaso;
+    if (this.terreno) this._luzTerreno(this.terreno.material);
     if (this._ajustarLuzCielo) this._ajustarLuzCielo();
     this.cieloFoto.ajustar(dia, ocaso, sun, niebla);
     this._mostrarCielo();
@@ -1236,7 +1318,8 @@ export class Escena3D {
   crearMaterialAgua(opts) {
     this._cacheAgua = this._cacheAgua || {};
     if (opts && opts.clave && this._cacheAgua[opts.clave]) return this._cacheAgua[opts.clave];
-    const m = materialAgua(Object.assign({ tiempo: this.tiempoAgua }, opts));
+    const m = materialAgua(Object.assign({ tiempo: this.tiempoAgua, calidad: this.o.calidad }, opts));
+    if (m.userData.u.uDirSol && this.dirSol) { m.userData.u.uDirSol.value.copy(this.dirSol); m.userData.u.uColorSol.value.copy(this.sol.color).multiplyScalar(this.sol.intensity / 2.75); }
     if (this.entornoAgua.textura) m.envMap = this.entornoAgua.textura;
     this.matsAgua.push(m); this._entornoPendiente = true;
     if (opts && opts.clave) this._cacheAgua[opts.clave] = m;
@@ -1288,7 +1371,7 @@ export class Escena3D {
     const uv = geo.attributes.uv;
     for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getX(k) * t.tam / 6, uv.getY(k) * t.tam / 6);
     let m;
-    if (this.suelos) { this.mezcla = crearMezcla(r); m = materialTerreno(this.suelos, this.mezcla, esc); }
+    if (this.suelos) { this.mezcla = crearMezcla(r); m = materialTerreno(this.suelos, this.mezcla, esc, { calidad: this.o.calidad }); this._luzTerreno(m); }
     else { this.mezcla = null; m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, map: this.texSuelo }); }
     this.terreno = new THREE.Mesh(geo, m);
     this.terreno.receiveShadow = true; this.terreno.castShadow = this.o.calidad === 'alta';
@@ -1304,6 +1387,14 @@ export class Escena3D {
     this.gTerreno.add(this.falda);
     this._rango = E.rangoAlturas(esc);
     this.actualizarTerreno();
+  }
+
+  // Dirección del sol y color de la luz rebotada (cálida a la hora dorada) para el terreno y el destello del agua
+  _luzTerreno(m) {
+    const u = m && m.userData && m.userData.u, dir = this.dirSol || new THREE.Vector3(0.3, 0.8, 0.3);
+    const reb = new THREE.Color('#4a4a52').lerp(new THREE.Color('#8a5a3a'), this._ocaso || 0).multiplyScalar(0.4 + 0.6 * (this._dia == null ? 1 : this._dia));
+    if (u && u.uDirSol) { u.uDirSol.value.copy(dir); u.uRebote.value.copy(reb); }
+    for (const ma of this.matsAgua || []) if (ma.userData.u && ma.userData.u.uDirSol) { ma.userData.u.uDirSol.value.copy(dir); ma.userData.u.uColorSol.value.copy(this.sol.color).multiplyScalar(this.sol.intensity / 2.75); }
   }
 
   // Actualiza alturas y colores (en una región de la rejilla o entero)
@@ -1620,6 +1711,7 @@ export class Escena3D {
       materialAgua: opts => self.crearMaterialAgua(opts),
       materialLava: opts => materialLava(Object.assign({ tiempo: self.tiempoAgua }, opts)),
       tiempo: () => self.tiempoJuego(),
+      calidad: self.o.calidad,
       alCambiar: () => self.o.alCambiar && self.o.alCambiar()
     };
   }

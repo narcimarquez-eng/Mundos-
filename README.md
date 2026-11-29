@@ -212,6 +212,13 @@ Un modelo `.glb` con `props.huella: [ancho, fondo]` (m) dentro de un pueblo le r
 
 `Escenario.atravesarPueblo(esc, pueblo, camino)` hace que un camino cruce un pueblo: le pone dos salidas (`cfg.exits`) donde el camino entra y sale de su terreno y desvía el trazado por la plaza. Dentro del terreno del pueblo la cinta del camino no se dibuja (se usan las calles del pueblo).
 
+### Entorno: terreno, agua y vida
+- **Terreno de montaña**: relieve fino en la roca (normales con ruido), grava al pie de los cortados, hierba seca en las crestas, manchas de color a gran escala para que las laderas no se vean lisas y luz rebotada en la cara a contraluz del sol (sigue la hora del día).
+- **Agua**: reflejo del cielo con Fresnel (más espejo cuanto más rasante), brillo dorado del sol, color más hondo donde hay más profundidad y **espuma** en las orillas y alrededor de pilares, piedras y todo lo que asome del agua (atributo `aOrilla` calculado del terreno).
+- **Vida** (elementos `adorno`, solo se ven): en el mundo pequeño de plataformas, a los lados de la ruta (vallas, muretes, cantos, setas, troncos, hitos en la cumbre), en el pueblo (farolas, tendederos o banderines, pozo y carros) y en el valle (ruinas, vallas, troncos y setas en los bordes de los bosques, arbustos en flor). Cambian con el bioma: cactus y huesos en el desierto, fumarolas con humo en el volcánico.
+- **Calidad baja** (móvil): sin relieve de roca ni detalle del agua (brillo, espuma, hondura) en los sombreadores y sin los adornos de `detalle: 2`.
+- No hay reflejo del terreno ni de los objetos en el agua (ni plano ni en pantalla): solo el cielo.
+
 ### Terreno con detalle adaptativo (móvil)
 `new Escena3D({ …, detalleTerreno: 'adaptativo' })` (en el visor, `visor.html?detalle=adaptativo`) dibuja el terreno por trozos de 64 × 64 celdas con cuatro niveles de detalle hechos de antemano (un punto de cada 1, 2, 4 y 8): completo a menos de 90 m de la cámara, la mitad hasta 200 m, un cuarto hasta 400 m y un octavo más lejos, con faldones verticales en los bordes que tapan las grietas entre trozos de distinto detalle. Las alturas, normales, colores y texturas salen de la malla completa, así que `Escenario.alturaEn` y el aspecto de cerca no cambian. Con `'completo'` (por defecto) todo es como siempre. En el nivel de plataformas (513²) visto desde la salida, el terreno pasa de 524 288 a ~171 000 triángulos y la escena entera de ~758 000 a ~304 000 (medido con Playwright, `renderer.info.render.triangles`).
 
