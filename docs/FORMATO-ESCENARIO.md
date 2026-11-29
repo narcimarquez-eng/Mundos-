@@ -168,6 +168,8 @@ giradas `rotY`. Los pilares son círculos de radio `r` tallados en el terreno.
 
 **`gemas`**: tres por nivel, fuera de la ruta. `desde` es el punto del eje (`s`, en la lista `ruta`) del que sale el ramal, a la
 altura del suelo; `saltos` (tipo `gema`, mismo formato) va del borde lateral del suelo a los islotes, y la gema está sobre el último.
+Los ramales salen a más de 15 m (a lo largo de la ruta) de la meta y de cada punto de control. En el mundo pequeño la meta está
+en el último punto de `ruta`.
 ```jsonc
 { "id": "gem_51", "orden": 1, "x": 58.5, "y": 13.2, "z": -2.9,
   "desde": { "s": 68, "x": 85.8, "y": 11.87, "z": 6.05 },

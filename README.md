@@ -54,7 +54,7 @@ El orden de los bloques y sus medidas cambian con la semilla. **Cada semilla da 
 - **Salida junto al pueblo**: el pueblo (allanado a la altura de la calle) queda justo fuera del lazo, al lado de la salida, que está a ras de suelo.
 - **Tejados**: el primer tramo es una calle con 3–5 casas de azotea (elementos `casa`, con paredes y azotea de foto) de la más baja (un cobertizo) a la más alta; al fondo, un muro de roca que solo se sube desde el último tejado. Las casas se exportan como sólidos exactos en `esc.juego.solidos`.
 - **Decorado cerca**: árboles, matorrales, pedregales y riscos a 10–60 m de la ruta (su borde, a más de ANCHO + 3 m del eje y siempre más bajo que ella), lagos y un arroyo cerca, bosques más allá y montañas en los bordes. La niebla, algo más corta.
-- **Tres gemas** (elemento `gema`) por fase, cada una al final de un ramal de 2–3 islotes que sale del borde de un llano hacia el cortado. Sus saltos se comprueban como los de la ruta y se exportan en `esc.juego.gemas` con el punto del que sale el ramal.
+- **Tres gemas** (elemento `gema`) por fase, cada una al final de un ramal de 2–3 islotes que sale del borde de un llano hacia el cortado. Los ramales salen de llanos, rampas o peldaños a más de 15 m de la meta y de cada punto de control (y a más de 20 m unos de otros). Sus saltos se comprueban como los de la ruta y se exportan en `esc.juego.gemas` con el punto del que sale el ramal. La meta está en el último punto de la ruta.
 - Las cascadas no están hechas todavía.
 - Probado en `npm run test:lento` con 200 semillas por dificultad (0, 0,5 y 1, el bioma va cambiando): todas jugables con la comprobación estricta y con sus tres gemas alcanzables.
 

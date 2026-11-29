@@ -257,6 +257,12 @@ test('mundo pequeño: jugable, tejados con sólidos, tres gemas alcanzables y el
       assert.ok(Math.hypot(q.x - g.desde.x, q.z - g.desde.z) < 0.02, 'el ramal sale de un punto del eje');
       assert.ok(Math.hypot(g.x - g.desde.x, g.z - g.desde.z) > j.salto.largo, 'la gema queda fuera de la ruta');
     }
+    // la meta, en el último punto de la ruta; los ramales de las gemas, a más de 15 m de la meta y de cada control
+    const meta = esc.elementos.find(e => e.tipo === 'meta'), ultimo = j.ruta[j.ruta.length - 1];
+    assert.ok(Math.hypot(meta.x - ultimo.x, meta.z - ultimo.z) < 0.05, msg + ': la meta al final');
+    const sDe = el => { let m = Infinity, s = 0; for (const q of j.ruta) { const dd = Math.hypot(q.x - el.x, q.z - el.z); if (dd < m) { m = dd; s = q.s; } } return s; };
+    const marcas = esc.elementos.filter(e => e.tipo === 'checkpoint').map(sDe).concat([ultimo.s]);
+    for (const g of j.gemas) for (const sm of marcas) assert.ok(Math.abs(g.desde.s - sm) > 15, `${msg}: gema ${g.orden} a ${Math.abs(g.desde.s - sm)} m de un arco`);
     // salida junto al pueblo; decorado a menos de 60 m de la ruta y nunca sobre la parte que se pisa
     const pu = esc.elementos.find(e => e.tipo === 'pueblo'), ini = esc.elementos.find(e => e.tipo === 'inicio');
     assert.ok(pu && Math.hypot(pu.x - ini.x, pu.z - ini.z) < pu.props.radio + 70, msg + ': la salida, junto al pueblo');

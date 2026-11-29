@@ -2340,9 +2340,10 @@
         }
         moneda(sPared + 3, 0, tr.h1);
       }
-      if (tr.cumbre) {
-        const q = en(tr.s0 + tr.largo * 0.6);
-        const meta = crearElemento(esc, 'meta', q.x, q.z, { ancho: ANCHO * 2, alto: 6 }); meta.rotY = rotEn(tr.s0 + tr.largo * 0.6);
+      if (tr.cumbre) { // (en el mundo pequeño, en el último punto de la ruta)
+        const sMeta = mundo ? eje[eje.length - 1].s : tr.s0 + tr.largo * 0.6, q = en(sMeta);
+        const meta = crearElemento(esc, 'meta', q.x, q.z, { ancho: ANCHO * 2, alto: 6 }); meta.rotY = rotEn(sMeta);
+        tr.sMeta = sMeta;
         tr.meta = meta;
       }
     }
@@ -2352,19 +2353,25 @@
     if (mundo) {
       const L = (a, b) => a + (b - a) * dif, RP = 0.95, M = 0.8;
       const hueco = u => Math.min(rng.range(L(2.0, 3.0), L(2.6, 4.0)), Math.max(1.5, SALTO.alcance(u) - M));
-      const bordeLat = (sm, lado, h) => { // distancia lateral al borde del suelo a la altura h (la mayor en ±1,5 m)
+      const bordeLat = (sm, lado) => { // distancia lateral al borde del suelo (la mayor en ±1,5 m)
         let e = 0;
-        for (const ds of [-1.5, 0, 1.5]) { let l = 0; while (l < 25) { const q = aMundo(sm + ds, lado * (l + 0.05)); if (alturaEn(esc, q.x, q.z) < h - 0.3) break; l += 0.05; } e = Math.max(e, l); }
+        for (const ds of [-1.5, 0, 1.5]) { const hh = perfil(sm + ds, 0).h; let l = 0; while (l < 25) { const q = aMundo(sm + ds, lado * (l + 0.05)); if (alturaEn(esc, q.x, q.z) < hh - 0.3) break; l += 0.05; } e = Math.max(e, l); }
         return e;
       };
-      const cand = tramos.filter(tr => tr.tipo === 'llano' && !tr.inicio && tr.largo >= 8);
+      // los ramales salen de llanos, rampas o del peldaño de una escalera, a más de 15 m de la meta y de cada punto de
+      // control (pasar el arco acaba la fase o la marca) y a más de 20 m unos de otros
+      const marcas = tramos.filter(tr => tr.control).map(tr => tr.s0 + tr.largo / 2).concat(tramos.filter(tr => tr.sMeta != null).map(tr => tr.sMeta));
+      const cand = tramos.filter(tr => (tr.tipo === 'llano' || tr.tipo === 'rampa' || tr.tipo === 'escalones') && !tr.inicio && tr.largo >= 8);
       for (let k = cand.length - 1; k > 0; k--) { const j = rng.int(0, k); [cand[k], cand[j]] = [cand[j], cand[k]]; }
       for (const tr of cand) {
         if (gemas.length >= 3) break;
-        if (gemas.some(g => Math.abs(g.s - (tr.s0 + tr.largo / 2)) < 30)) continue;
-        const sm = tr.s0 + tr.largo / 2, h = tr.h0;
+        const sitios = [];
+        for (let u = tr.s0 + 3; u <= tr.s1 - 3; u += 1) if (marcas.every(sc => Math.abs(sc - u) > 16) && gemas.every(g => Math.abs(g.s - u) > 20)
+          && (tr.tipo !== 'escalones' || perfil(u - 2.5, 0).h === perfil(u + 2.5, 0).h)) sitios.push(u);
+        if (!sitios.length) continue;
+        const sm = sitios[rng.int(0, sitios.length - 1)], h = perfil(sm, 0).h;
         for (const lado of rng.next() < 0.5 ? [1, -1] : [-1, 1]) {
-          const e = bordeLat(sm, lado, h);
+          const e = bordeLat(sm, lado);
           if (e >= 24) continue;
           const nP = 2 + Math.round(dif), pls = [];
           let cursor = e, y = h, ok = true;
@@ -2490,7 +2497,8 @@
     out.gemas = (n.gemas || []).map(g => {
       const pts = [];
       for (let ds = -1.5; ds <= 1.5; ds += 0.5) {
-        let l = 0; while (l < 25 && suelo(g.s + ds, g.lado * (l + 0.05)) >= g.h - 0.3) l += 0.05;
+        const hh = n.perfil ? n.perfil(g.s + ds, 0).h : g.h;
+        let l = 0; while (l < 25 && suelo(g.s + ds, g.lado * (l + 0.05)) >= hh - 0.3) l += 0.05;
         pts.push(aM(g.s + ds, g.lado * l));
       }
       cadena('gema', g.tramo, [{ pts, r: 0, y: g.h }].concat(g.plats.map(p => caja(p.el))));
