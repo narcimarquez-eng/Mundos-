@@ -80,6 +80,8 @@ Los puntos son de control: la línea real es una curva Catmull-Rom que pasa por 
 | `lago` | área | `radio, nivel` (altura del agua sobre el suelo del centro), `color`, `forma` (semilla de la orilla irregular; `Escenario.excavarLago` hace el vaso), `lava` (opcional: `true` = lava) |
 | `agua` | punto | Lámina rectangular a la altura del elemento: `ancho` (de lado), `largo` (a lo largo de su Z local, `rotY`), `color`, `corriente` (0 = quieta), `lava` (opcional: `true` = lava; para el juego, igual que el agua: caer es caer) |
 | `puente` | punto | `modelo` (`romano`, `torreon`, `madera`, `riotinto`, `muelle`), `largo` y `ancho` (m; 0 = los del modelo), `camino` (id del camino que cruza). Cruza a lo largo de su X local (`rotY`); `Escenario.puentesDeCamino` da los tramos del camino que van por él. |
+| `casa` | punto | Casa de sólido exacto: `ancho` (X local), `fondo` (Z local), `alto` (del suelo al alero o a la azotea), `tejado` (`plano`: azotea; `dos_aguas`: cumbrera a lo largo del ancho, `altoTejado` m sobre el alero), `pared` y `cubierta` (fotos de la biblioteca, p. ej. `piedra/t07`, `tejados/t01`). Las paredes bajan 0,5 m bajo el suelo. |
+| `gema` | punto | `orden, color, tam`. Coleccionable de los desvíos del mundo pequeño (a `y` m sobre el suelo, como la moneda). |
 | `inicio` | punto | `color`. Salida del jugador, mirando a `rotY`. |
 | `meta` | punto | `ancho, alto`. Arco de meta. |
 | `checkpoint` | punto | `orden, ancho, alto, color` |
@@ -140,7 +142,7 @@ Todas las medidas en metros, redondeadas a cm (las direcciones, a milésimas).
 **`saltos`**: cada salto obligatorio, en orden, medido en el plano XZ real (de borde a borde, con el desplazamiento lateral
 de plataformas y pilares).
 ```jsonc
-{ "tipo": "poza",       // grieta, abismo, pilares, rio, poza, muro (repisas de la pared) o escalon
+{ "tipo": "poza",       // grieta, abismo, pilares, rio, poza, muro (repisas de la pared), escalon o tejados
   "desde": { "x": -182.79, "y": 22.95, "z": -134.96 },   // punto de despegue (en el borde) y su altura
   "hasta": { "x": -180.8, "y": 23.67, "z": -132.22 },    // punto de llegada más cercano (la primera piedra) y su altura
   "distancia": 3.38,    // horizontal, de borde a borde (= |hasta − desde| en XZ)
@@ -154,8 +156,27 @@ Forma de cada plataforma al medir (la cara de arriba, en `alturaEn + y + grosor`
 variando ±5 %) y se miden como elipses de 0,95 × esos semiejes; `madera` y sin estilo, como **cajas** `ancho × fondo`
 giradas `rotY`. Los pilares son círculos de radio `r` tallados en el terreno.
 
+**Mundo pequeño** (`Escenario.crear({ …, mundo: true })`): además `mundo: true`, `solidos` y `gemas`, y hay saltos de tipo
+`tejados` (de la calle al primer tejado, sin avanzar; de tejado en tejado; del último al muro de roca del final de la calle).
+
+**`solidos`**: las casas, para chocar. Caja girada `rotY` (grados, como los elementos) centrada en `x, z`, de `ancho` (X local) ×
+`fondo` (Z local), de `abajo` a `arriba` (alturas absolutas). `forma`: `caja` (azotea plana: `arriba` es la azotea) o
+`dos_aguas` (`alero`: altura de las paredes; `arriba`: la cumbrera, a lo largo del ancho, en el centro del fondo).
+```jsonc
+{ "id": "cas_2", "x": 65.2, "z": 46, "rotY": 146, "ancho": 5.52, "fondo": 6.56, "abajo": 2.14, "arriba": 4.48, "forma": "caja" }
+```
+
+**`gemas`**: tres por nivel, fuera de la ruta. `desde` es el punto del eje (`s`, en la lista `ruta`) del que sale el ramal, a la
+altura del suelo; `saltos` (tipo `gema`, mismo formato) va del borde lateral del suelo a los islotes, y la gema está sobre el último.
+```jsonc
+{ "id": "gem_51", "orden": 1, "x": 58.5, "y": 13.2, "z": -2.9,
+  "desde": { "s": 68, "x": 85.8, "y": 11.87, "z": 6.05 },
+  "saltos": [{ "tipo": "gema", "desde": { … }, "hasta": { … }, "distancia": 3.06, "subida": 0.01 }, …] }
+```
+
 **`tramos`**: los trozos del recorrido, en orden: `{ tipo, s0, s1, h0, h1 }` (de `s0` a `s1` m de la ruta; altura del suelo
-al entrar y al salir). `tipo`: `llano`, `rampa`, `escalones`, `grieta`, `abismo`, `pilares`, `rio`, `poza` o `muro`.
+al entrar y al salir). `tipo`: `llano`, `rampa`, `escalones`, `grieta`, `abismo`, `pilares`, `rio`, `poza`, `muro` o `tejados` (mundo pequeño: calle
+con casas de azotea y, al fondo, un muro de roca a la altura `h1`).
 Por ejemplo `{ "tipo": "poza", "s0": 66.54, "s1": 104.27, "h0": 22.95, "h1": 22.95 }`. (Ejemplos de la semilla 7, nevado, dificultad 0,5.)
 
 **Envolvente del salto** (`Escenario.SALTO`): `largo` 5 m en horizontal, `alto` 2,4 m de subida y `perdida` 0,35. Un salto
