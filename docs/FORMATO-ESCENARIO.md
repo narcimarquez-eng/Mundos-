@@ -247,7 +247,7 @@ negativa) con su `superficie` (`hielo` en la nieve, `arena` en el desierto, `bar
 elemento `zona_deslizar`.
 
 **`tramos`**: los trozos del recorrido, en orden: `{ tipo, s0, s1, h0, h1 }` (de `s0` a `s1` m de la ruta; altura del suelo
-al entrar y al salir). `tipo`: `llano`, `rampa`, `escalones`, `grieta`, `abismo`, `pilares`, `rio`, `poza`, `muro` o, en el mundo pequeño, `tejados`
+al entrar y al salir). En el mundo pequeño, el último (la cumbre) lleva además `cumbre`: `meseta`, `pico` o `mirador`. `tipo`: `llano`, `rampa`, `escalones`, `grieta`, `abismo`, `pilares`, `rio`, `poza`, `muro` o, en el mundo pequeño, `tejados`
 (calle con casas de azotea y, al fondo, un muro de roca a la altura `h1`), `moviles`, `trampolin`, `geiser` (lanzador al pie
 de un muro que no se sube saltando), `tirolina` (tajo largo, la ruta baja), `nado` (remanso entre paredes), `chimenea`,
 `tobogan` (la ruta baja), `escalon_alto` y `planeo` (la ruta baja).

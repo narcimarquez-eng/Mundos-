@@ -2235,10 +2235,29 @@
     const ORDEN = { templado: 0, tropical: 0, otono: 1, desierto: 2, nevado: 3, volcanico: 4 };
     const ESTRENA = [['trampolin', 'moviles'], ['caen', 'nado'], ['tirolina', 'nado'], ['trampolin', 'tirolina'], ['geiser', 'moviles']];
     // Recorrido
-    if (mundo) { llano(18, { inicio: true }); tejados(); llano(12, { control: true }); }
-    else llano(26, { inicio: true });
-    escalones(d < 0.35 ? 2 : 3); llano(10); grieta(); llano(12, { control: true });
-    const R = Math.round;
+    const R = Math.round, dBase = d;
+    if (mundo) {
+      // mundo pequeño: tras los tejados, un primer bloque fácil (más suave que el resto) elegido por la semilla
+      llano(18, { inicio: true }); tejados(); llano(12, { control: true });
+      d = dBase * 0.6;
+      const corto = () => llano(rng.range(7, 10));
+      const comienzos = [
+        () => { escalones(d < 0.35 ? 2 : 3); corto(); grieta(); },
+        () => { grieta(); corto(); escalones(2); },
+        () => { rampa(rng.range(20, 28), L(2, 4)); corto(); pilares(R(rng.range(2, 3.4)), L(0.5, 1.5)); },
+        () => { abismo(R(rng.range(2, 3.4)), L(0.5, 1.5)); corto(); escalones(2); },
+        () => { rio(2, 0.5); corto(); escalones(2); },
+        () => { escalones(2); corto(); rampa(rng.range(18, 24), L(2, 3)); corto(); grieta(); },
+        () => { rampa(16, 2); moviles(2); },
+        () => { grieta(); corto(); rampa(rng.range(20, 26), L(2, 4)); corto(); abismo(2, 1); },
+        () => { lago(3); corto(); rampa(rng.range(16, 22), L(1.5, 3)); }
+      ];
+      comienzos[rng.int(0, comienzos.length - 1)]();
+      llano(12, { control: true });
+    } else {
+      llano(26, { inicio: true });
+      escalones(d < 0.35 ? 2 : 3); llano(10); grieta(); llano(12, { control: true });
+    }
     const bloques = [
       () => { rampa(38, L(4, 8)); abismo(R(L(3, 5)), L(1.5, 3)); llano(14, { control: true }); },
       () => { pilares(R(L(3, 6)), L(1, 3)); escalones(R(L(2, 3))); llano(10, { control: true }); },
@@ -2253,7 +2272,10 @@
       // mundo pequeño: lo que estrena el mundo, algo de lo de antes y de los bloques de siempre (según la dificultad) y agua
       const w = ORDEN[bioma] != null ? ORDEN[bioma] : 0, nuevos = ESTRENA[w].map(k => delMundo[k]);
       const repes = [...new Set(ESTRENA.slice(0, w).flat())].filter(k => !ESTRENA[w].includes(k)).map(k => delMundo[k]);
-      const otros = repes.concat(bloques);
+      const otros = repes.concat(bloques, [
+        () => { escalones(R(L(2, 3))); llano(8); pilares(R(L(3, 5)), L(1, 2.5)); llano(12, { control: true }); },
+        () => { grieta(); llano(8); abismo(R(L(2, 4)), L(0.5, 2)); llano(12, { control: true }); }
+      ]);
       const nOtros = Math.max(0, nB - 2);
       while (otros.length > nOtros) otros.splice(rng.int(0, otros.length - 1), 1);
       const aguaM = bioma === 'volcanico' ? agua : agua; // (la lava es «agua» que no se nada)
@@ -2271,9 +2293,38 @@
       elegidos = otros.concat(agua);
     }
     for (let k = elegidos.length - 1; k > 0; k--) { const j = rng.int(0, k); [elegidos[k], elegidos[j]] = [elegidos[j], elegidos[k]]; }
-    elegidos.forEach(b => b());
-    abismo(R(L(3, 5)), L(2, 5)); escalones(R(L(2, 4))); rampa(20, L(2, 4));
-    llano(34, { cumbre: true });
+    if (!mundo) {
+      elegidos.forEach(b => b());
+      abismo(R(L(3, 5)), L(2, 5)); escalones(R(L(2, 4))); rampa(20, L(2, 4));
+      llano(34, { cumbre: true });
+      return T;
+    }
+    // mundo pequeño: la dificultad crece a lo largo de la ruta (del 75 % al 100 % de la del nivel) y acaba en un gran
+    // final elegido por la semilla entre los que permiten las habilidades del mundo
+    elegidos.forEach((b, k) => { d = dBase * (0.75 + 0.25 * k / Math.max(1, elegidos.length - 1)); b(); });
+    d = dBase;
+    const corto = () => llano(rng.range(6, 9));
+    const tiene = h => (habs || []).includes(h);
+    const finales = [
+      () => { if (rng.next() < 0.5) { rampa(rng.range(16, 24), L(2, 4)); corto(); } abismo(R(L(3, 5)), L(2, 5)); corto(); escalones(R(L(2, 4))); },
+      () => { rampa(rng.range(18, 28), L(2, 4)); corto(); escalones(2); corto(); muro(); },
+      () => { escalones(2); corto(); pilares(R(L(4, 7)), L(3, 6)); },
+      () => { rampa(rng.range(16, 24), L(2, 4)); corto(); moviles(R(L(3, 5))); corto(); escalones(2); },
+      () => { for (let k = 0, n = R(rng.range(3, 4.4)); k < n; k++) { if (k) llano(rng.range(5, 7)); escalones(R(L(2, 3))); } },
+      () => { lanzador(bioma === 'volcanico' || bioma === 'desierto' ? 'geiser' : 'trampolin'); corto(); escalones(R(L(2, 3))); },
+      () => { rampa(26, L(5, 8)); tirolina(); corto(); escalones(R(L(2, 4))); },
+      () => { grieta(); corto(); rampa(rng.range(20, 30), L(3, 6)); corto(); abismo(R(L(2, 4)), L(1, 3)); }
+    ];
+    if (tiene('salto_pared')) finales.push(() => { escalones(2); corto(); chimenea(); });
+    if (tiene('planeador')) finales.push(() => { planeo(); const pl = T.pop(); rampa(Math.max(30, pl.baja / 0.3), pl.baja); T.push(pl); corto(); escalones(R(L(2, 3))); });
+    if (tiene('doble_salto')) finales.push(() => { rampa(rng.range(18, 24), L(2, 4)); corto(); escalonAlto(); corto(); escalones(2); });
+    if (tiene('salto_largo')) finales.push(() => { escalones(2); corto(); grietaLarga(); corto(); rampa(rng.range(16, 22), L(2, 4)); });
+    const fin = rng.int(0, finales.length - 1);
+    finales[fin]();
+    // la cumbre: meseta ancha, pico estrecho o mirador sobre el valle
+    const forma = ['meseta', 'pico', 'mirador'][rng.int(0, 2)];
+    const cumbre = { meseta: [rng.range(32, 40), ANCHO + 5], pico: [rng.range(16, 20), ANCHO + 1], mirador: [rng.range(24, 30), ANCHO + 3] }[forma];
+    T.push({ tipo: 'llano', largo: cumbre[0], cumbre: true, forma, anchoCumbre: cumbre[1], final: fin });
     return T;
   }
 
@@ -2388,7 +2439,7 @@
           for (const pi of tr.pi) if (Math.hypot(u - pi.s, lat - pi.lat) < pi.r + p * 0.4) return { h: tr.h0 + pi.y, pilar: true };
           return u < p * 0.8 ? { h: tr.h0 } : u > tr.largo - p * 0.8 ? { h: tr.h1 } : { h: tr.h0, hueco: true };
         }
-        default: return { h: tr.h0, ancho: tr.cumbre ? ANCHO + 5 : undefined };
+        default: return { h: tr.h0, ancho: tr.cumbre ? (tr.anchoCumbre || ANCHO + 5) : undefined };
       }
     };
     // altura de la ruta suavizada (para la forma del macizo: sin escalones ni huecos)
@@ -2886,7 +2937,7 @@
       return { s: q.s, x: r2(q.x), z: r2(q.z), y: !pf.charca && Math.abs(h - pf.h) < 0.75 ? r2(h) : null, tx: r3(q.tx), tz: r3(q.tz) };
     });
     const nombre = { lago: 'poza' };
-    const tramos = n.tramos.map(tr => ({ tipo: nombre[tr.tipo] || tr.tipo, s0: r2(tr.s0), s1: r2(tr.s1), h0: r2(tr.h0), h1: r2(tr.h1) }));
+    const tramos = n.tramos.map(tr => Object.assign({ tipo: nombre[tr.tipo] || tr.tipo, s0: r2(tr.s0), s1: r2(tr.s1), h0: r2(tr.h0), h1: r2(tr.h1) }, tr.forma ? { cumbre: tr.forma } : {}));
     saltos = saltos || saltosPlataformas(esc, n);
     const limpio = j => { const o = Object.assign({}, j); delete o.tramo; return o; };
     const out = { ruta, saltos: saltos.map(limpio), tramos };
@@ -3321,6 +3372,12 @@
         const tipo = tr.cumbre && rng.next() < 0.5 ? 'hito' : rng.pick(PORBIOMA);
         pon(tipo, q.x, q.z, q.rot + (tipo === 'valla' || tipo === 'murete' || tipo === 'tronco' ? 90 : rng.int(0, 359)), { largo: Math.round(rng.range(3, 6) * 10) / 10, detalle: tipo === 'cantos' ? 2 : 1 });
       }
+    }
+    // en el mirador, una valla de madera a los lados de la cumbre
+    const cima = nivel.tramos[nivel.tramos.length - 1];
+    if (cima.forma === 'mirador') for (const lado of [-1, 1]) for (let u = cima.s0 + 4; u < cima.s1 - 4; u += 6) {
+      const q = aM(u, lado * (cima.anchoCumbre + 0.6));
+      if (debajo(q.x, q.z, 0.5)) pon('valla', q.x, q.z, q.rot + 90, { largo: 5.6, detalle: 1 });
     }
     // b) En el pueblo, junto a la calle de los tejados: faroles a los dos lados, tendederos y banderines entre ellos, un
     // pozo y un carro cerca de la plaza

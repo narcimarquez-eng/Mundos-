@@ -377,3 +377,18 @@ test('envolventes de las habilidades', () => {
   assert.ok(E.saltoCabe(sa('grieta', 7.2, 0), ['doble_salto']), 'el doble salto también vale para un salto largo');
   assert.ok(E.saltoCabe(sa('pared', 3, 12, { ancho: 3.2 }), ['salto_pared']) && !E.saltoCabe(sa('pared', 3, 12, { ancho: 4.5 }), ['salto_pared']));
 });
+
+test('mundo pequeño: semillas lejanas dan comienzos, finales y cumbres distintos', () => {
+  const finales = new Set(), comienzos = new Set(), formas = new Set();
+  for (let k = 0; k < 12; k++) {
+    const j = E.crear({ plantilla: 'plataformas', semilla: 1000 + k * 48611, dificultad: 0.5, mundo: true, id: 'v' }).juego;
+    const noL = j.tramos.filter(t => t.tipo !== 'llano'), i = noL.findIndex(t => t.tipo === 'tejados');
+    finales.add(noL.slice(-3).map(t => t.tipo).join('>'));
+    comienzos.add(noL.slice(i + 1, i + 4).map(t => t.tipo).join('>'));
+    formas.add(j.tramos[j.tramos.length - 1].cumbre);
+    assert.ok(j.jugable, 'semilla ' + (1000 + k * 48611));
+  }
+  assert.ok(finales.size >= 4, 'finales: ' + [...finales].join(' | '));
+  assert.ok(comienzos.size >= 4, 'comienzos: ' + [...comienzos].join(' | '));
+  assert.ok(formas.size >= 2, 'cumbres: ' + [...formas].join(' | '));
+});
