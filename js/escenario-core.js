@@ -2979,6 +2979,10 @@
     if (eje.some(q => !dentro(esc, q.x, q.z))) mal.push('la ruta se sale del terreno');
     for (let i = 0; i < eje.length; i += 4) for (let j = i + 60; j < eje.length; j += 4) if (Math.hypot(eje[i].x - eje[j].x, eje[i].z - eje[j].z) < 40) { mal.push('la ruta pasa cerca de sí misma'); i = eje.length; break; }
     for (const tr of tramos) {
+      // (mundo pequeño) el decorado no debe haber movido el suelo de los llanos y rampas: el terreno sigue el perfil
+      if (n.mundo && (tr.tipo === 'llano' || tr.tipo === 'rampa')) for (let s = tr.s0 + 1; s < tr.s1 - 1; s += 1) {
+        if (Math.abs(suelo(s, 0) - n.perfil(s, 0).h) > 0.5) { mal.push(tr.tipo + ': el terreno no sigue la ruta (s = ' + Math.round(s) + ')'); break; }
+      }
       if (tr.tipo === 'llano' || tr.tipo === 'rampa' || tr.tipo === 'escalones') {
         let prev = suelo(tr.s0 + 1, 0);
         for (let s = tr.s0 + 1.5; s < tr.s1 - 1; s += 0.5) { const h = suelo(s, 0); if (h - prev >= salto.alto) { mal.push(tr.tipo + ': escalón demasiado alto'); break; } prev = h; }
@@ -3301,10 +3305,16 @@
         const pts = [];
         for (let k = 0; k <= 7; k++) { const f = k / 7; pts.push({ x: ox + (L.x - ox) * f, z: oz + (L.z - oz) * f }); }
         if (!pts.every(q => dR(q.x, q.z) > A + 18 && lejosPueblo(q.x, q.z, 10))) continue;
+        // (al cruzar una loma el cauce se ensancha mucho: si llega a tocar la ruta o su cortado, se deshace y se prueba otro)
+        const antes = t.alturas.slice();
         const rio = crearCamino(esc, { tipo: 'riachuelo', ancho: 4, nombre: 'Arroyo', puntos: pts });
         ajustarTerrenoACamino(esc, rio);
         excavarLago(esc, L);
-        break;
+        const cerca = (A + 14) * (A + 14);
+        let toca = false;
+        for (let k = 0; k < antes.length && !toca; k++) if (nivel.distRuta[k] < cerca && Math.abs(t.alturas[k] - antes[k]) > 0.05) toca = true;
+        if (!toca) break;
+        t.alturas.set(antes); esc.caminos = esc.caminos.filter(c => c !== rio); olvidarRango(esc);
       }
     }
     const libre = (x, z, R) => lejosPueblo(x, z, R + 6) && lagos.every(l => Math.hypot(l.x - x, l.z - z) > l.props.radio * 1.4 + R + 4) && Math.hypot(x - C.x, z - C.z) > Rm * 0.5 + R;
