@@ -62,18 +62,21 @@ export function materialAgua(opts) {
           // lo muy hondo, aún más oscuro (la luz se apaga con la profundidad)
           diffuseColor.rgb *= mix(1.0, 0.55, smoothstep(uHondura, uHondura * 4.0, h));
           diffuseColor.a = mix(0.45, 0.93, smoothstep(0.0, uHondura * 0.5, h));
-          // espuma solo en el filo de la orilla, a manchas que se mueven con el agua
-          float r = ruidoAgua(vPosAgua.xz * 1.6 + uFlujo * uTiempoAgua * 0.6);
-          float esp = (1.0 - smoothstep(0.0, 0.06 + r * 0.06, h)) * smoothstep(0.55, 0.85, r);
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.9, 0.9), esp * 0.6);
-          diffuseColor.a = max(diffuseColor.a, esp * 0.7);
+          // espuma fina y translúcida: hilos (las crestas de un ruido que se mueve con el agua) que se rompen a trozos
+          vec2 q = vPosAgua.xz * 1.9 + uFlujo * uTiempoAgua * 0.5;
+          float hilo = 1.0 - smoothstep(0.0, 0.07, abs(ruidoAgua(q) - 0.5));
+          hilo *= smoothstep(0.35, 0.7, ruidoAgua(vPosAgua.xz * 0.9 - uFlujo * uTiempoAgua * 0.35)); // se rompe
+          // en el filo de la orilla (los primeros centímetros de hondura)
+          float banda = 1.0 - smoothstep(0.0, 0.1, h);
           #ifdef AGUA_DETALLE
-          // espuma alrededor de lo que sale del agua (pilares, piedras, orillas): vOrilla = 1 junto a tierra seca
-          float r2 = ruidoAgua(vPosAgua.xz * 2.3 - uFlujo * uTiempoAgua * 0.9);
-          float esp2 = vOrilla * smoothstep(0.45, 0.8, r2 * 0.6 + vOrilla * 0.5);
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.93, 0.93), esp2 * 0.55);
-          diffuseColor.a = max(diffuseColor.a, esp2 * 0.6);
+          // franja de 0,3–1 m junto a la orilla, los pilares y las piedras (vOrilla: metros hasta tierra seca); nada más allá de 1,5 m
+          float ancho = 0.3 + 0.7 * ruidoAgua(vPosAgua.xz * 0.6 + 7.3);
+          banda = max(banda, (1.0 - smoothstep(ancho * 0.5, ancho, vOrilla)) * step(vOrilla, 1.5));
+          hilo = max(hilo, 0.35 * (1.0 - smoothstep(0.0, 0.25, vOrilla))); // pegado a la piedra, una línea casi continua
           #endif
+          float esp = banda * hilo;
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.88, 0.92, 0.92), esp * 0.45);
+          diffuseColor.a = max(diffuseColor.a, esp * 0.5);
           diffuseColor.a *= smoothstep(-0.3, 0.02, vProf); // donde la malla queda fuera del agua (hondura negativa), desaparece
         }`)
       .replace('#include <normal_fragment_maps>', MAPA_N)
@@ -81,13 +84,17 @@ export function materialAgua(opts) {
         #ifdef AGUA_DETALLE
         {
           // destello del sol: reflejo muy concentrado de su dirección (dorado a la hora dorada, con su color)
-          vec3 V = normalize(vViewPosition), L = normalize(mat3(viewMatrix) * uDirSol);
-          float g = pow(max(dot(reflect(-L, normal), -V), 0.0), 320.0);
-          totalEmissiveRadiance += uColorSol * g * 3.5 * step(0.0, uDirSol.y);
+          vec3 V = normalize(vViewPosition), L = normalize(mat3(viewMatrix) * uDirSol); // V: hacia la cámara
+          float rs = max(dot(reflect(-L, normal), V), 0.0), arriba = step(0.0, uDirSol.y);
+          totalEmissiveRadiance += uColorSol * pow(rs, 320.0) * 3.5 * arriba;
+          // a contraluz con el sol bajo, el agua refleja el cielo cálido que rodea al sol (más cuanto más rasante)
+          float fres = pow(1.0 - max(dot(normal, V), 0.0), 3.0);
+          float bajo = 1.0 - smoothstep(0.08, 0.45, uDirSol.y);
+          totalEmissiveRadiance += uColorSol * vec3(1.0, 0.82, 0.6) * pow(rs, 6.0) * mix(0.25, 1.0, fres) * 0.55 * bajo * arriba;
         }
         #endif`);
   };
-  m.customProgramCacheKey = () => 'agua-v4' + (baja ? 'b' : '');
+  m.customProgramCacheKey = () => 'agua-v5' + (baja ? 'b' : '');
   return m;
 }
 
@@ -101,14 +108,14 @@ export function ponerHondura(geo, esc, nivel, aMundo) {
     prof[i] = E.dentro(esc, w.x, w.z) ? n - E.alturaEn(esc, w.x, w.z) : 30;
   }
   geo.setAttribute('aProf', new THREE.BufferAttribute(prof, 1));
-  // aOrilla: 1 si hay tierra seca a menos de 1,5 m (0,5 a menos de 3 m): ahí va la espuma de pilares y piedras
-  const ori = new Float32Array(p.count);
+  // aOrilla: metros hasta la tierra seca más cercana (0 fuera del agua, 2 si no hay a menos de 2 m): ahí va la espuma de orillas, pilares y piedras
+  const ori = new Float32Array(p.count), DIST = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2];
   for (let i = 0; i < p.count; i++) {
-    if (prof[i] <= 0) { ori[i] = 1; continue; }
+    if (prof[i] <= 0) { ori[i] = 0; continue; }
     const w = aMundo ? aMundo(p.getX(i), p.getZ(i)) : { x: p.getX(i), z: p.getZ(i) }, n = typeof nivel === 'function' ? nivel(i) : nivel;
-    let o = 0;
-    for (let k = 0; k < 8 && o < 1; k++) { const a = k * Math.PI / 4;
-      for (const [d, v] of [[1.5, 1], [3, 0.5]]) { const x = w.x + Math.cos(a) * d, z = w.z + Math.sin(a) * d; if (E.dentro(esc, x, z) && E.alturaEn(esc, x, z) > n) { o = Math.max(o, v); break; } } }
+    let o = 2;
+    for (let k = 0; k < 12; k++) { const a = k * Math.PI / 6;
+      for (const d of DIST) { if (d >= o) break; const x = w.x + Math.cos(a) * d, z = w.z + Math.sin(a) * d; if (E.dentro(esc, x, z) && E.alturaEn(esc, x, z) > n) { o = d; break; } } }
     ori[i] = o;
   }
   geo.setAttribute('aOrilla', new THREE.BufferAttribute(ori, 1));
