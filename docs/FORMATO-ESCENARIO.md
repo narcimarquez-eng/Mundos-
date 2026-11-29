@@ -88,6 +88,10 @@ Los puntos son de control: la línea real es una curva Catmull-Rom que pasa por 
 | `tirolina` | punto | Poste de `alto` m en el elemento; el cable va de lo alto del poste (`alturaEn + y + alto`) a `hasta: { x, y, z }` (mundo), siempre bajando (8–20 %). |
 | `viento` | punto | Caja girada `rotY` (`ancho` × `largo`) o cilindro (`radio` > 0), de la base (`alturaEn + y`) a la base + `alto`; empuja en `direccion` (unitaria) con `fuerza` m/s². |
 | `potenciador` | punto | `tipo` (`doble_salto`: pluma, `velocidad`: botas, `iman`: brújula, `planeador`: cometa) y `duracion` (s). Flota a `y` m. |
+| `escalera` | punto | Escalera de piedra adosada: `ancho` × `largo`, sube `alto` hacia su +Z local (como `rampa`), con peldaños; `textura`. Para chocar, una rampa. |
+| `escalera_mano` | punto | `ancho, alto`. (x, z) = pie de la fachada; `rotY` = hacia donde mira (el lado desde el que se sube). Se trepa empujando hacia ella y se pasa arriba al llegar. |
+| `andamio` | punto | `ancho × fondo` girado `rotY`; tablones de `grosor` a las alturas `niveles` (m sobre el suelo, separados ≤ 2 m), que se atraviesan desde abajo. |
+| `solar` | punto | Solar reservado (`huella`): el pueblo no pone allí casas, calles ni árboles. No se dibuja. |
 | `gema` | punto | `orden, color, tam`. Coleccionable de los desvíos del mundo pequeño (a `y` m sobre el suelo, como la moneda). |
 | `inicio` | punto | `color`. Salida del jugador, mirando a `rotY`. |
 | `meta` | punto | `ancho, alto`. Arco de meta. |
@@ -178,12 +182,23 @@ giradas `rotY`. Los pilares son círculos de radio `r` tallados en el terreno.
 **Mundo pequeño** (`Escenario.crear({ …, mundo: true })`): además `mundo: true`, `solidos` y `gemas`, y hay saltos de tipo
 `tejados` (de la calle al primer tejado, sin avanzar; de tejado en tejado; del último al muro de roca del final de la calle).
 
-**`solidos`**: las casas, para chocar. Caja girada `rotY` (grados, como los elementos) centrada en `x, z`, de `ancho` (X local) ×
+**`solidos`**: las casas y los accesos a la primera, para chocar. Caja girada `rotY` (grados, como los elementos) centrada en `x, z`, de `ancho` (X local) ×
 `fondo` (Z local), de `abajo` a `arriba` (alturas absolutas). `forma`: `caja` (azotea plana: `arriba` es la azotea) o
 `dos_aguas` (`alero`: altura de las paredes; `arriba`: la cumbrera, a lo largo del ancho, en el centro del fondo).
 ```jsonc
 { "id": "cas_2", "x": 65.2, "z": 46, "rotY": 146, "ancho": 5.52, "fondo": 6.56, "abajo": 2.14, "arriba": 4.48, "forma": "caja" }
 ```
+Además, `forma: "rampa"` (la rampa y la escalera de piedra del acceso: sube de `abajo` a `arriba` a lo largo del `fondo`, hacia
++Z local) y, para cada tablón del andamio, `forma: "caja"` con `atravesable: true` (se atraviesa desde abajo; `id` = id del
+andamio + `:` + número de tablón).
+
+**El tramo `tejados` es el propio pueblo**: la salida está en una calle junto a la plaza, el pueblo se orienta con la calle
+(`cfg.rotation`), una de sus salidas va por ella y la ruta dentro de su terreno queda reservada (`huella` de la salida, las
+casas, el acceso y elementos `solar`), así que las casas del pueblo quedan a los lados, entre las de los tejados, que llevan su
+estilo (paredes y tejas). La primera casa (3,6–4,4 m) se sube por un acceso que cambia con la semilla: rampa, escalera de
+piedra, escalera de mano o andamio. En `saltos`, primero `{ tipo: 'acceso', medio: 'rampa'|'escalera'|'escalera_mano'|'andamio',
+desde (el pie, en la calle), hasta (encima de la primera azotea), distancia, subida }`; con andamio, antes, cada tablón como
+`{ tipo: 'andamio', distancia: 0, subida ≤ 2 }`. Después, de tejado en tejado y del último al muro de roca.
 
 **`gemas`**: tres por nivel, fuera de la ruta. `desde` es el punto del eje (`s`, en la lista `ruta`) del que sale el ramal, a la
 altura del suelo; `saltos` (tipo `gema`, mismo formato) va del borde lateral del suelo a los islotes, y la gema está sobre el último.

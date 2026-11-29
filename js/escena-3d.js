@@ -754,6 +754,38 @@ registrarDibujo('potenciador', (el) => {
   g.add(o, brillo);
   return g;
 });
+// Accesos a los tejados. Escalera de piedra: peldaños macizos (ancho × largo, sube alto hacia +z local), con la foto de la
+// piedra; para chocar es una rampa. Escalera de mano: dos largueros y travesaños de madera apoyados en la fachada (el pie
+// en el elemento, mirando a +z local, hacia el que sube). Andamio: postes y tablones a las alturas de props.niveles.
+registrarDibujo('escalera', (el) => {
+  const p = el.props, g = new THREE.Group(), n = Math.max(3, Math.round(p.alto / 0.2)), mat = matFoto(p.textura || 'piedra/t05', '#ffffff');
+  for (let k = 0; k < n; k++) {
+    const h = p.alto * (k + 1) / n, z0 = -p.largo / 2 + p.largo * k / n, prof = p.largo - p.largo * k / n;
+    const m = malla(uvEnMetros(new THREE.BoxGeometry(p.ancho, p.alto / n, prof), 1), mat);
+    m.position.set(0, h - p.alto / n / 2, z0 + prof / 2); g.add(m);
+  }
+  return g;
+});
+registrarDibujo('escalera_mano', (el) => {
+  const p = el.props, g = new THREE.Group(), madera = matFoto('madera/t03', '#ffffff'), incl = 0.25; // apoyada, algo inclinada
+  const largo = p.alto / Math.cos(incl);
+  for (const x of [-p.ancho / 2, p.ancho / 2]) { const l = malla(uvEnMetros(new THREE.BoxGeometry(0.07, largo, 0.07), 1), madera); l.position.set(x, largo / 2, 0); g.add(l); }
+  for (let y = 0.3; y < largo - 0.1; y += 0.3) { const t = malla(new THREE.CylinderGeometry(0.025, 0.025, p.ancho, 6), madera); t.rotation.z = Math.PI / 2; t.position.set(0, y, 0); g.add(t); }
+  // (x, z) del elemento = pie de la fachada: la punta se apoya ahí arriba y el pie queda separado hacia +z (el que sube)
+  g.rotation.x = -incl; g.position.z = p.alto * Math.tan(incl);
+  return g;
+});
+registrarDibujo('andamio', (el) => {
+  const p = el.props, g = new THREE.Group(), madera = matFoto('madera/t08', '#ffffff'), tabla = matFoto('madera/t01', '#ffffff');
+  const top = Math.max(...p.niveles) + 0.9;
+  for (const x of [-p.ancho / 2, p.ancho / 2]) for (const z of [-p.fondo / 2, p.fondo / 2]) { const m = malla(new THREE.CylinderGeometry(0.06, 0.07, top, 6), madera); m.position.set(x, top / 2, z); g.add(m); }
+  for (const h of p.niveles) {
+    const t = malla(uvEnMetros(new THREE.BoxGeometry(p.ancho, p.grosor, p.fondo), 1), tabla); t.position.y = h - p.grosor / 2; g.add(t);
+    const b = malla(new THREE.BoxGeometry(p.ancho, 0.06, 0.06), madera); b.position.set(0, h + 0.8, p.fondo / 2); g.add(b); // barandilla
+  }
+  return g;
+});
+registrarDibujo('solar', () => new THREE.Group());
 // Zona resbaladiza y casas: la zona solo es un dato para el juego (el suelo ya tiene su material); no se dibuja
 registrarDibujo('zona_deslizar', () => new THREE.Group());
 registrarDibujo('luz', (el, ctx) => {

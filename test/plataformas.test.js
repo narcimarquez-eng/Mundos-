@@ -126,7 +126,7 @@ function comprobarRuta(esc) {
     for (const k of ['x', 'z']) assert.strictEqual(Math.round(q[k] * 100) / 100, q[k], 'redondeo a cm');
   });
   assert.ok(j.ruta.filter(q => q.y !== null).length > j.ruta.length * 0.4, 'la ruta tiene suelo (null: tajos y agua)');
-  const TIPOS_SALTO = ['grieta', 'abismo', 'pilares', 'rio', 'poza', 'muro', 'escalon', 'tejados', 'moviles', 'trampolin', 'geiser', 'tirolina', 'nado', 'pared', 'tobogan', 'planeo'];
+  const TIPOS_SALTO = ['grieta', 'abismo', 'pilares', 'rio', 'poza', 'muro', 'escalon', 'tejados', 'moviles', 'trampolin', 'geiser', 'tirolina', 'nado', 'pared', 'tobogan', 'planeo', 'acceso', 'andamio'];
   for (const sa of j.saltos) {
     assert.ok(TIPOS_SALTO.includes(sa.tipo), sa.tipo);
     for (const p of [sa.desde, sa.hasta]) for (const k of ['x', 'y', 'z']) assert.strictEqual(typeof p[k], 'number');
@@ -238,15 +238,22 @@ test('mundo pequeño: jugable, tejados con sólidos, tres gemas alcanzables y el
     // tejados: el primer tramo con obstáculos; sus casas son sólidos exactos
     assert.strictEqual(j.tramos[1].tipo, 'tejados', msg);
     const casas = esc.elementos.filter(e => e.tipo === 'casa');
-    assert.ok(casas.length >= 3 && j.solidos.length === casas.length);
-    for (const so of j.solidos) {
+    const solCasas = j.solidos.filter(so => casas.some(c => c.id === so.id));
+    assert.ok(casas.length >= 3 && solCasas.length === casas.length);
+    for (const so of solCasas) {
       const c = casas.find(e => e.id === so.id);
       assert.ok(c && so.ancho === c.props.ancho && so.fondo === c.props.fondo && so.rotY === c.rotY && so.forma === 'caja');
       assert.ok(Math.abs(so.arriba - (E.alturaEn(esc, c.x, c.z) + c.y + c.props.alto)) < 0.02 && so.abajo < so.arriba);
     }
     const st = j.saltos.filter(s => s.tipo === 'tejados');
-    assert.strictEqual(st.length, casas.length + 1);
-    assert.strictEqual(st[0].distancia, 0, 'de la calle al cobertizo se sube sin avanzar');
+    assert.strictEqual(st.length, casas.length, 'de tejado en tejado y del último al muro');
+    // a la primera casa se sube por su acceso (rampa, escalera, escalera de mano o andamio), desde la calle
+    const acc = j.saltos.find(s => s.tipo === 'acceso');
+    assert.ok(acc && ['rampa', 'escalera', 'escalera_mano', 'andamio'].includes(acc.medio), msg + ': sin acceso');
+    assert.ok(acc.subida >= 3.5 && Math.abs(acc.hasta.y - j.solidos.find(so => so.id === casas[0].id).arriba) < 0.05, 'el acceso llega a la primera azotea');
+    if (acc.medio === 'andamio') assert.ok(j.saltos.filter(s => s.tipo === 'andamio').every(s => s.distancia === 0 && s.subida <= 2));
+    if (acc.medio === 'rampa' || acc.medio === 'escalera') assert.ok(j.solidos.some(so => so.forma === 'rampa' && Math.abs(so.arriba - so.abajo - acc.subida) < 0.05));
+    if (acc.medio === 'escalera_mano') assert.ok(esc.elementos.some(e => e.tipo === 'escalera_mano' && e.props.alto > acc.subida));
     // tres gemas, cada una con sus saltos desde la ruta, todos dentro de la envolvente
     assert.strictEqual(j.gemas.length, 3, msg);
     assert.strictEqual(esc.elementos.filter(e => e.tipo === 'gema').length, 3);
@@ -265,7 +272,9 @@ test('mundo pequeño: jugable, tejados con sólidos, tres gemas alcanzables y el
     for (const g of j.gemas) for (const sm of marcas) assert.ok(Math.abs(g.desde.s - sm) > 15, `${msg}: gema ${g.orden} a ${Math.abs(g.desde.s - sm)} m de un arco`);
     // salida junto al pueblo; decorado a menos de 60 m de la ruta y nunca sobre la parte que se pisa
     const pu = esc.elementos.find(e => e.tipo === 'pueblo'), ini = esc.elementos.find(e => e.tipo === 'inicio');
-    assert.ok(pu && Math.hypot(pu.x - ini.x, pu.z - ini.z) < pu.props.radio + 70, msg + ': la salida, junto al pueblo');
+    assert.ok(pu && Math.hypot(pu.x - ini.x, pu.z - ini.z) < 60, msg + ': la salida, en una calle junto a la plaza');
+    assert.ok(E.dentroTerrenoPueblo(pu, casas[casas.length - 1].x, casas[casas.length - 1].z), msg + ': los tejados, dentro del pueblo');
+    assert.ok(esc.elementos.some(e => e.tipo === 'solar'), 'la ruta reservada en el pueblo');
     const dEje = (x, z) => Math.min(...j.ruta.map(q => Math.hypot(q.x - x, q.z - z)));
     const cerca = esc.elementos.filter(e => ['bosque', 'rocas', 'riscos'].includes(e.tipo)).map(e => dEje(e.x, e.z) - e.props.radio);
     assert.ok(cerca.filter(dd => dd < 60).length >= 6, msg + ': poco decorado cerca');

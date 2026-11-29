@@ -272,6 +272,17 @@
   // Potenciador: al cogerlo da una habilidad durante duracion s
   registrarTipo({ id: 'potenciador', nombre: 'Potenciador', icono: '✨', grupo: 'juego', props: { tipo: 'velocidad', duracion: 15 },
     campos: [{ k: 'tipo', n: 'Tipo', t: 'sel', op: [['doble_salto', 'Doble salto (pluma)'], ['velocidad', 'Velocidad (botas)'], ['iman', 'Imán de monedas (brújula)'], ['planeador', 'Planeador (cometa)']] }, NUM('duracion', 'Duración (s)', 1, 600, 1)] });
+  // Accesos a los tejados. Escalera de piedra adosada: como una rampa (ancho × largo, sube alto hacia +z local) con
+  // peldaños. Escalera de mano: (x, z) al pie de la fachada; rotY: hacia donde mira (el lado desde el que se sube).
+  // Andamio de madera: tablones de ancho × fondo a las alturas de niveles (m sobre el suelo), que se atraviesan desde abajo.
+  registrarTipo({ id: 'escalera', nombre: 'Escalera de piedra', icono: '🪜', grupo: 'basicos', props: { ancho: 1.8, alto: 4, largo: 5.4, textura: 'piedra/t05' },
+    campos: [NUM('ancho', 'Ancho', 0.5, 20, 0.1), NUM('alto', 'Alto', 0.3, 30, 0.1), NUM('largo', 'Largo', 0.5, 60, 0.1)] });
+  registrarTipo({ id: 'escalera_mano', nombre: 'Escalera de mano', icono: '🪜', grupo: 'basicos', props: { ancho: 0.6, alto: 5 },
+    campos: [NUM('ancho', 'Ancho', 0.3, 3, 0.05), NUM('alto', 'Alto', 0.5, 20, 0.1)] });
+  registrarTipo({ id: 'andamio', nombre: 'Andamio', icono: '🏗', grupo: 'basicos', props: { ancho: 2.6, fondo: 1.6, niveles: [1.4, 2.8], grosor: 0.12 },
+    campos: [NUM('ancho', 'Ancho', 0.5, 20, 0.1), NUM('fondo', 'Fondo', 0.5, 10, 0.1), NUM('grosor', 'Grosor de los tablones', 0.05, 1, 0.01)] });
+  // Solar reservado (props.huella): el pueblo no pone allí casas, calles ni árboles. No se dibuja.
+  registrarTipo({ id: 'solar', nombre: 'Solar reservado', icono: '▭', grupo: 'rpg', props: { huella: [10, 10] }, campos: [] });
   registrarTipo({ id: 'gema', nombre: 'Gema', icono: '💎', grupo: 'juego', props: { orden: 1, color: '#3fb6c8', tam: 0.8 },
     campos: [NUM('orden', 'Orden', 1, 99, 1), COLOR('color'), NUM('tam', 'Tamaño', 0.2, 5, 0.1)] });
   registrarTipo({ id: 'inicio', nombre: 'Punto de inicio', icono: '🚩', grupo: 'juego', props: { color: '#2ecc71' }, campos: [COLOR('color')] });
@@ -1947,6 +1958,8 @@
   // que cabe, o 'imposible'
   function requiereSalto(j) {
     if (j.tipo === 'pared') return 'salto_pared';
+    if (j.tipo === 'acceso') return null; // rampa, escalera o andamio: se sube andando o trepando
+    if (j.tipo === 'andamio') return j.subida < SALTO.alto ? null : 'imposible';
     if (j.tipo === 'tobogan') return 'deslizar';
     if (j.tipo === 'nado') return j.orilla <= HABILIDADES.nadar.orilla + 1e-6 ? null : 'imposible';
     if (j.tipo === 'tirolina') { const pd = -j.subida / Math.max(0.01, j.distancia); return pd >= 0.08 - 1e-6 && pd <= 0.2 + 1e-6 ? null : 'imposible'; }
@@ -2125,18 +2138,22 @@
     // Tejados (mundo pequeño): la salida está en la calle, junto al pueblo, y para subir a lo alto hay que saltar de
     // tejado en tejado (azoteas planas). Las casas son elementos 'casa' (sólidos exactos en esc.juego.solidos); al final
     // de la calle, un muro de roca con la altura del último tejado más una subida.
+    // La primera casa es de verdad (3,6–4,4 m) y se sube por un acceso: rampa, escalera de piedra adosada, escalera de
+    // mano o andamio de madera (según la semilla); las demás, cada una 1,7–1,95 m más alta.
     const tejados = () => {
-      const n = Math.round(L(3, 5)), sub = rng.range(1.7, L(1.8, 1.95)), casas = [];
-      let s = 5, prev = null;
+      const n = Math.round(L(3, 5)), sub = rng.range(1.7, L(1.8, 1.95)), H1 = rng.range(3.6, 4.4), casas = [];
+      const medio = ['rampa', 'escalera', 'escalera_mano', 'andamio'][rng.int(0, 3)];
+      const largoAcc = medio === 'rampa' ? H1 * 2.2 : medio === 'escalera' ? H1 * 1.35 : medio === 'andamio' ? 1.6 : 0.5;
+      let s = 6 + largoAcc, prev = null;
       for (let k = 0; k < n; k++) {
         const fondo = rng.range(L(6.5, 4.8), L(7.5, 5.8)), ancho = rng.range(5.2, 6.6); // fondo: a lo largo de la ruta
-        const lat = (k % 2 ? 1 : -1) * rng.range(0, Math.max(0, Math.min(1.5, ANCHO - ancho / 2 - 1.5)));
+        const lat = k === 0 ? 0 : (k % 2 ? 1 : -1) * rng.range(0, Math.max(0, Math.min(1.5, ANCHO - ancho / 2 - 1.5)));
         s += prev ? prev.fondo / 2 + hueco(sub) + fondo / 2 : fondo / 2;
-        prev = { s, lat, fondo, ancho, alto: (k + 1) * sub };
+        prev = { s, lat, fondo, ancho, alto: H1 + k * sub };
         casas.push(prev);
       }
       const sPared = prev.s + prev.fondo / 2 + hueco(sub) + BORDE;
-      T.push({ tipo: 'tejados', largo: sPared + 6, casas, sPared, sube: (n + 1) * sub });
+      T.push({ tipo: 'tejados', largo: sPared + 6, casas, sPared, sube: H1 + n * sub, acceso: { medio, alto: H1, largo: largoAcc, s: casas[0].s - casas[0].fondo / 2 - largoAcc / 2 } });
     };
     // ----- Tramos del mundo pequeño (bloque 2): no piden habilidades -----
     // Plataformas móviles de vaivén a lo largo de la ruta, todas con el mismo periodo y en contrafase: cuando una está
@@ -2544,6 +2561,21 @@
           if (k % 2) moneda(tr.s0 + c.s, c.lat, tr.h0 + c.alto);
           return el;
         });
+        // el acceso a la primera casa, contra su fachada de la calle (la que mira a la salida)
+        const ac = tr.acceso, qa = aMundo(tr.s0 + ac.s, 0), rot = rotEn(tr.s0 + ac.s), redo = v => Math.round(v * 100) / 100;
+        const MADERA = 'madera/t08', PIEDRA = { templado: 'piedra/t05', otono: 'piedra/t01', desierto: 'piedra/t04', nevado: 'piedra/t03', volcanico: 'piedra/t06', tropical: 'piedra/t05' }[t.bioma] || 'piedra/t05';
+        if (ac.medio === 'rampa') tr.accesoEl = crearElemento(esc, 'rampa', redo(qa.x), redo(qa.z), { ancho: 2.4, alto: redo(ac.alto), largo: redo(ac.largo), color: '#ffffff', textura: MADERA, nombre: 'Rampa' });
+        else if (ac.medio === 'escalera') tr.accesoEl = crearElemento(esc, 'escalera', redo(qa.x), redo(qa.z), { ancho: 1.8, alto: redo(ac.alto), largo: redo(ac.largo), textura: PIEDRA });
+        else if (ac.medio === 'escalera_mano') {
+          const qm = aMundo(tr.s0 + ac.s + ac.largo / 2 - 0.15, 0); // al pie de la fachada
+          tr.accesoEl = crearElemento(esc, 'escalera_mano', redo(qm.x), redo(qm.z), { ancho: 0.6, alto: redo(ac.alto + 0.9) });
+        } else {
+          const m = Math.max(1, Math.ceil(ac.alto / 1.9) - 1), niveles = [];
+          for (let i = 1; i <= m; i++) niveles.push(redo(ac.alto * i / (m + 1)));
+          tr.accesoEl = crearElemento(esc, 'andamio', redo(qa.x), redo(qa.z), { ancho: 2.6, fondo: redo(ac.largo), niveles, grosor: 0.12 });
+        }
+        tr.accesoEl.rotY = ac.medio === 'escalera_mano' ? (rot + 180) % 360 : rot; // la escalera de mano mira al que sube
+        tr.accesoEl.props.huella = [6, Math.round(ac.largo + 3)];
         moneda(tr.s0 + tr.sPared + 2, 0, tr.h1);
       }
       if (tr.tipo === 'muro') {
@@ -2782,9 +2814,19 @@
         out.push({ tipo: 'pared', desde: { x: r2(de.x), y: r2(tr.h0), z: r2(de.z) }, hasta: { x: r2(ha.x), y: r2(tr.h1), z: r2(ha.z) }, distancia: r2(Math.hypot(ha.x - de.x, ha.z - de.z)),
           subida: r2(tr.h1 - tr.h0), ancho: r2(li + ld), caras: [cara(-li), cara(ld)], tramo: tramos.indexOf(tr) });
       }
-      if (tr.tipo === 'tejados' && tr.casasEls) { // de la calle al primer tejado (subiendo sin avanzar), de tejado en tejado y al muro
-        const e0 = tr.casasEls[0];
-        cadena('tejados', tr, [{ pts: [{ x: e0.x, z: e0.z }], r: 0, y: tr.h0 }].concat(tr.casasEls.map(caja), [borde({ s0: tr.s0, s1: tr.s0 + tr.sPared }, 1, tr.h1)]));
+      if (tr.tipo === 'tejados' && tr.casasEls) { // de la calle a la primera azotea por su acceso, de tejado en tejado y al muro
+        const e0 = tr.casasEls[0], ac = tr.acceso, ae = tr.accesoEl, y1 = tr.h0 + ac.alto;
+        const pie = aM(tr.s0 + ac.s - ac.largo / 2 - 0.6, 0);
+        if (ac.medio === 'andamio' && ae) { // cada tablón, como un escalón (sin avanzar)
+          let y = tr.h0;
+          for (const nv of ae.props.niveles.concat([ac.alto])) {
+            out.push({ tipo: 'andamio', desde: { x: r2(ae.x), y: r2(y), z: r2(ae.z) }, hasta: { x: r2(ae.x), y: r2(tr.h0 + nv), z: r2(ae.z) }, distancia: 0, subida: r2(tr.h0 + nv - y), tramo: tramos.indexOf(tr) });
+            y = tr.h0 + nv;
+          }
+        }
+        out.push({ tipo: 'acceso', medio: ac.medio, desde: { x: r2(pie.x), y: r2(tr.h0), z: r2(pie.z) }, hasta: { x: r2(e0.x), y: r2(y1), z: r2(e0.z) },
+          distancia: r2(Math.hypot(e0.x - pie.x, e0.z - pie.z)), subida: r2(ac.alto), tramo: tramos.indexOf(tr) });
+        cadena('tejados', tr, tr.casasEls.map(caja).concat([borde({ s0: tr.s0, s1: tr.s0 + tr.sPared }, 1, tr.h1)]));
       }
       if (tr.tipo === 'muro' && tr.repEls && tr.repEls.length) {
         const reps = tr.repEls.map(caja), e0 = tr.repEls[0];
@@ -2846,6 +2888,13 @@
         return Object.assign({ id: e.id, x: r2(e.x), z: r2(e.z), rotY: e.rotY || 0, ancho: r2(p.ancho), fondo: r2(p.fondo), abajo: r2(abajo) },
           p.tejado === 'dos_aguas' ? { arriba: r2(alero + p.altoTejado), alero: r2(alero), forma: 'dos_aguas' } : { arriba: r2(alero), forma: 'caja' });
       });
+      // los accesos de los tejados: rampa y escalera de piedra, como rampa (sube a lo largo del fondo hacia +z local);
+      // los tablones del andamio, cajas que se atraviesan desde abajo
+      for (const e of esc.elementos) {
+        const p = e.props, b = alturaEn(esc, e.x, e.z) + e.y;
+        if (e.tipo === 'rampa' || e.tipo === 'escalera') out.solidos.push({ id: e.id, x: r2(e.x), z: r2(e.z), rotY: e.rotY || 0, ancho: r2(p.ancho), fondo: r2(p.largo), abajo: r2(b), arriba: r2(b + p.alto), forma: 'rampa' });
+        if (e.tipo === 'andamio') p.niveles.forEach((nv, k) => out.solidos.push({ id: e.id + ':' + k, x: r2(e.x), z: r2(e.z), rotY: e.rotY || 0, ancho: r2(p.ancho), fondo: r2(p.fondo), abajo: r2(b + nv - p.grosor), arriba: r2(b + nv), forma: 'caja', atravesable: true }));
+      }
       // gemas: dónde están y cómo se llega desde la ruta (el punto del eje del que sale el ramal y sus saltos)
       out.gemas = n.gemas.map((g, k) => {
         const q = n.eje[Math.round(g.s)], el = g.gema;
@@ -3067,31 +3116,55 @@
     const dentroM = (x, z, R) => Math.abs(x) < m - R && Math.abs(z) < m - R;
     const C = nivel.centro, cumbre = nivel.tramos[nivel.tramos.length - 1].h1, q0 = nivel.eje[0], h0 = nivel.tramos[0].h0;
     const N = crearRuido(rng.int(1, 99999));
-    // 1. Pueblo pegado a la salida, por fuera del lazo: la salida y la calle de los tejados quedan dentro de su terreno,
-    // reservadas (props.huella de la salida y de las casas: el pueblo no pone allí casas, calles ni árboles), y una
-    // calle del pueblo (cfg.exits) llega hasta la salida. Se allana a la altura de la calle, sin llegar al muro del final.
+    // 1. El pueblo es el principio del camino: la salida está en una calle junto a la plaza y la calle de los tejados sale
+    // de ella. El pueblo se orienta con la calle (cfg.rotation) y una de sus salidas (cfg.exits) va por ella; la ruta
+    // dentro de su terreno queda reservada (props.huella de la salida, las casas, el acceso y solares a lo largo), así
+    // que sus casas y árboles quedan a los lados, entre las de los tejados. Se allana a la altura de la calle, sin tocar
+    // la ruta (el muro del final de la calle y lo que sigue quedan como están).
     const pueblos = [];
+    const ESTILO_CASA = { andaluz: ['piedra/t07', 'tejados/t01'], european: ['piedra/t02', 'tejados/t08'], nordic: ['madera/t06', 'tejados/t02'], dwarven: ['piedra/t06', 'tejados/t10'],
+      desert: ['piedra/t04', 'tejados/t09'], fortified: ['piedra/t04', 'tejados/t02'], trade: ['piedra/t02', 'tejados/t01'], swamp: ['madera/t04', 'tejados/t07'],
+      oriental: ['piedra/t07', 'tejados/t03'], l2_fantasy: ['piedra/t01', 'tejados/t04'], elven: ['piedra/t09', 'tejados/t04'] };
     {
-      const ux = q0.x - C.x, uz = q0.z - C.z, ul = Math.hypot(ux, uz) || 1, size = 2, R = radioPueblo(size);
-      for (let k = 0; k < 30 && !pueblos.length; k++) {
-        const d = R * 0.72 + k * 1.5, off = (k % 5 - 2) * 6;
-        const x = q0.x + ux / ul * d - uz / ul * off, z = q0.z + uz / ul * d + ux / ul * off;
+      const ux = q0.x - C.x, uz = q0.z - C.z, ul = Math.hypot(ux, uz) || 1, size = 2, R = radioPueblo(size), tr1 = nivel.tramos[1];
+      // candidatos: detrás de la salida (la calle sale de la plaza), girando hacia fuera del lazo si no cabe
+      for (let k = 0; k < 40 && !pueblos.length; k++) {
+        const phi = (k % 8) / 7 * Math.PI / 2, D = 26 + Math.floor(k / 8) * 6;
+        const dx = -q0.tx * Math.cos(phi) + ux / ul * Math.sin(phi), dz = -q0.tz * Math.cos(phi) + uz / ul * Math.sin(phi);
+        const x = q0.x + dx * D, z = q0.z + dz * D;
         if (!dentroM(x, z, R * 0.8)) continue;
-        // lejos del resto de la ruta: todo lo que no es la salida ni los tejados, a más de R
-        const tr1 = nivel.tramos[1];
-        if (nivel.eje.some(q => q.s > tr1.s1 && Math.hypot(q.x - x, q.z - z) < R + 4)) continue;
+        if (nivel.eje.some(q => q.s > tr1.s1 + 25 && Math.hypot(q.x - x, q.z - z) < R + 6)) continue;
         const cfg = cfgPuebloPorDefecto(rng.int(1, 99999), size);
         const st = pal.pueblos ? rng.pick(pal.pueblos) : rng.pick(['andaluz', 'european']);
-        Object.assign(cfg, st === 'andaluz' ? { style: 'andaluz', casas: 'andaluza', trazado: 'adosadas' } : { style: st }, { hasWalls: false, hasMagic: false, treeDensity: 40 });
+        Object.assign(cfg, st === 'andaluz' ? { style: 'andaluz', casas: 'andaluza', trazado: 'adosadas' } : { style: st }, { hasWalls: false, hasMagic: false, treeDensity: 40,
+          rotation: Math.round(Math.atan2(q0.tz, q0.tx) * 180 / Math.PI) }); // ejes del pueblo a lo largo de la calle de los tejados
         const pu = crearElemento(esc, 'pueblo', Math.round(x), Math.round(z), { nombre: rng.pick(['Valdehondo', 'Peñaclara', 'Riofrío', 'Villarriscos', 'Fuenteroca']), nivel: 1, cfg, radio: R });
-        pu.props.cfg.exits = [{ angle: anguloLocalPueblo(pu, q0.x, q0.z) }];
-        allanarArea(esc, pu.x, pu.z, R * 0.72, h0 - 0.3, 8);
+        pu.props.cfg.exits = [{ angle: anguloLocalPueblo(pu, q0.x + q0.tx * 30, q0.z + q0.tz * 30) }];
         pueblos.push(pu);
+        // allanado a la altura de la calle, salvo la ruta
+        const Ra = R * 0.75, mg = 10, hc = h0 - 0.3;
+        for (let j = 0; j < r; j++) for (let i = 0; i < r; i++) {
+          const k2 = j * r + i, x2 = -m + i * p, z2 = -m + j * p, dd = Math.hypot(x2 - pu.x, z2 - pu.z);
+          if (dd > Ra + mg || nivel.distRuta[k2] < (A + 3) * (A + 3)) continue;
+          t.alturas[k2] = lerp(hc, t.alturas[k2], suaveEntre(Ra, Ra + mg, dd));
+        }
+        olvidarRango(esc);
       }
-      // las reservas: la salida y cada casa de los tejados, con la calle entera
+      // las casas de los tejados, del estilo del pueblo
+      const est = pueblos.length ? ESTILO_CASA[pueblos[0].props.cfg.style] : null;
+      for (const e of esc.elementos) if (e.tipo === 'casa') {
+        if (est) { e.props.pared = est[0]; e.props.cubierta = est[1]; }
+        e.props.huella = [Math.round(A * 2 + 4), Math.round(e.props.fondo + 7)];
+      }
       const ini = esc.elementos.find(e => e.tipo === 'inicio');
       if (ini) ini.props.huella = [Math.round(A * 2 + 4), 26];
-      for (const e of esc.elementos) if (e.tipo === 'casa') e.props.huella = [Math.round(A * 2 + 4), Math.round(e.props.fondo + 7)];
+      // solares a lo largo de la ruta dentro del terreno del pueblo (para que sus calles y casas no la pisen)
+      if (pueblos.length) for (let sS = 0; sS < nivel.total; sS += 10) {
+        const q = nivel.eje[Math.round(sS)];
+        if (!dentroTerrenoPueblo(pueblos[0], q.x, q.z, -20)) continue;
+        const so = crearElemento(esc, 'solar', Math.round(q.x * 10) / 10, Math.round(q.z * 10) / 10, { huella: [Math.round(A * 2 + 6), 12], nombre: 'Calle del camino' });
+        so.rotY = Math.round(Math.atan2(q.tx, q.tz) * 180 / Math.PI);
+      }
     }
     const lejosPueblo = (x, z, d) => pueblos.every(pu => Math.hypot(pu.x - x, pu.z - z) > pu.props.radio + d);
     // 2. La montaña del centro del lazo, alta y de roca (su cima, «la cumbre» que se ve de lejos), a más de 40 m de la
