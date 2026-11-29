@@ -540,6 +540,42 @@ registrarDibujo('moneda', (el) => {
   m.position.y = 1; m.scale.setScalar(el.props.tam || 1); m.userData.girar = true;
   const g = new THREE.Group(); g.add(m); return g;
 });
+// Gema (los desvíos del mundo pequeño): cristal tallado de color, con un brillo suave y girando despacio
+registrarDibujo('gema', (el) => {
+  const p = el.props, c = new THREE.Color(p.color || '#3fb6c8');
+  const geo = new THREE.OctahedronGeometry(0.5, 0).scale(1, 1.45, 1);
+  const m = malla(geo, new THREE.MeshStandardMaterial({ color: c, metalness: 0.15, roughness: 0.12, emissive: c, emissiveIntensity: 0.35, transparent: true, opacity: 0.9, flatShading: true }));
+  m.scale.setScalar(p.tam || 0.8); m.userData.girar = true;
+  const g = new THREE.Group(); g.add(m); return g;
+});
+// Casa de sólido exacto (props.ancho × fondo × alto, azotea plana o tejado a dos aguas): paredes y tejado con las fotos
+// de la biblioteca, una puerta y ventanas de madera. Lo que se ve es lo que el juego usa para chocar (esc.juego.solidos).
+registrarDibujo('casa', (el) => {
+  const p = el.props, g = new THREE.Group(), A = p.ancho, F = p.fondo, H = p.alto;
+  const muros = malla(uvEnMetros(new THREE.BoxGeometry(A, H + 0.5, F).translate(0, (H - 0.5) / 2, 0), 1.6), matFoto(p.pared || 'piedra/t07', '#ffffff'));
+  g.add(muros);
+  if (p.tejado === 'dos_aguas') {
+    const t = p.altoTejado || 2, v = 0.35, fz = F / 2 + v;
+    const geo = new THREE.BufferGeometry();
+    const P = [[-A / 2 - v, 0, -fz], [A / 2 + v, 0, -fz], [A / 2 + v, t, 0], [-A / 2 - v, t, 0], [-A / 2 - v, 0, fz], [A / 2 + v, 0, fz]];
+    const caras = [[0, 3, 2], [0, 2, 1], [4, 5, 2], [4, 2, 3], [0, 4, 3], [1, 2, 5]];
+    const pos = []; caras.forEach(cara => cara.forEach(i => pos.push(...P[i])));
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.computeVertexNormals();
+    const tej = malla(uvEnMetros(geo, 2.2), matFoto(p.cubierta || 'tejados/t01', '#ffffff', { side: THREE.DoubleSide }));
+    tej.position.y = H; g.add(tej);
+  } else { // azotea: losa con cornisa
+    const losa = malla(uvEnMetros(new THREE.BoxGeometry(A + 0.24, 0.22, F + 0.24), 1.5), matFoto('piedra/t02', '#ffffff'));
+    losa.position.y = H - 0.11; g.add(losa);
+  }
+  if (H >= 2.4) { // puerta en la fachada (+z local) y ventanas de madera
+    const madera = matFoto('madera/t05', '#ffffff');
+    const pu = malla(new THREE.BoxGeometry(1.1, 2.1, 0.12), madera); pu.position.set(-A * 0.18, 1.05, F / 2 + 0.03); g.add(pu);
+    for (let y = 1.4; y + 1.1 < H; y += 2.6) { const x = A * 0.22;
+      const ve = malla(new THREE.BoxGeometry(0.9, 1.0, 0.1), madera); ve.position.set(x, y + 0.5, F / 2 + 0.03); g.add(ve);
+    }
+  }
+  return g;
+});
 registrarDibujo('luz', (el, ctx) => {
   const g = new THREE.Group(), p = el.props;
   const bombilla = new THREE.Mesh(new THREE.SphereGeometry(0.3, 12, 8), new THREE.MeshBasicMaterial({ color: p.color }));

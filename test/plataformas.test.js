@@ -126,7 +126,7 @@ function comprobarRuta(esc) {
     for (const k of ['x', 'z']) assert.strictEqual(Math.round(q[k] * 100) / 100, q[k], 'redondeo a cm');
   });
   assert.ok(j.ruta.filter(q => q.y !== null).length > j.ruta.length * 0.4, 'la ruta tiene suelo (null: tajos y agua)');
-  const TIPOS_SALTO = ['grieta', 'abismo', 'pilares', 'rio', 'poza', 'muro', 'escalon'];
+  const TIPOS_SALTO = ['grieta', 'abismo', 'pilares', 'rio', 'poza', 'muro', 'escalon', 'tejados'];
   for (const sa of j.saltos) {
     assert.ok(TIPOS_SALTO.includes(sa.tipo), sa.tipo);
     for (const p of [sa.desde, sa.hasta]) for (const k of ['x', 'y', 'z']) assert.strictEqual(typeof p[k], 'number');
@@ -224,4 +224,58 @@ test('el bioma se nota: suelos, roca, hierba, árboles, agua o lava, pueblo, nie
   assert.ok(des.ambiente.niebla < tem.ambiente.niebla && nev.ambiente.niebla > tem.ambiente.niebla && oto.ambiente.hora > tem.ambiente.hora);
   assert.strictEqual(vol.juego.bioma, 'volcanico');
   assert.ok(!tem.juego.bioma);
+});
+
+// ---------------------------------------------------------------------------
+// Mundo pequeño (opción mundo): ruta en lazo alrededor de una montaña, salida junto al pueblo, tejados, gemas
+test('mundo pequeño: jugable, tejados con sólidos, tres gemas alcanzables y el decorado cerca', () => {
+  for (const [sem, d, bioma] of [[41, 0, 'templado'], [42, 0.5, 'otono'], [43, 1, 'desierto'], [44, 0.5, 'nevado'], [45, 0.8, 'volcanico']]) {
+    const esc = E.crear({ plantilla: 'plataformas', semilla: sem, mundo: true, dificultad: d, bioma });
+    const j = esc.juego, msg = `semilla ${sem}, d=${d}, ${bioma}`;
+    assert.ok(j.jugable, msg + ': ' + j.problemas.join(', '));
+    assert.ok(j.mundo && j.estricto);
+    comprobarRuta(esc);
+    // tejados: el primer tramo con obstáculos; sus casas son sólidos exactos
+    assert.strictEqual(j.tramos[1].tipo, 'tejados', msg);
+    const casas = esc.elementos.filter(e => e.tipo === 'casa');
+    assert.ok(casas.length >= 3 && j.solidos.length === casas.length);
+    for (const so of j.solidos) {
+      const c = casas.find(e => e.id === so.id);
+      assert.ok(c && so.ancho === c.props.ancho && so.fondo === c.props.fondo && so.rotY === c.rotY && so.forma === 'caja');
+      assert.ok(Math.abs(so.arriba - (E.alturaEn(esc, c.x, c.z) + c.y + c.props.alto)) < 0.02 && so.abajo < so.arriba);
+    }
+    const st = j.saltos.filter(s => s.tipo === 'tejados');
+    assert.strictEqual(st.length, casas.length + 1);
+    assert.strictEqual(st[0].distancia, 0, 'de la calle al cobertizo se sube sin avanzar');
+    // tres gemas, cada una con sus saltos desde la ruta, todos dentro de la envolvente
+    assert.strictEqual(j.gemas.length, 3, msg);
+    assert.strictEqual(esc.elementos.filter(e => e.tipo === 'gema').length, 3);
+    for (const g of j.gemas) {
+      assert.ok(g.saltos.length >= 2);
+      for (const sa of g.saltos) assert.ok(E.saltoCabe(sa), `${msg}: gema ${g.orden}: ${sa.distancia} m subiendo ${sa.subida} m`);
+      const q = j.ruta[g.desde.s];
+      assert.ok(Math.hypot(q.x - g.desde.x, q.z - g.desde.z) < 0.02, 'el ramal sale de un punto del eje');
+      assert.ok(Math.hypot(g.x - g.desde.x, g.z - g.desde.z) > j.salto.largo, 'la gema queda fuera de la ruta');
+    }
+    // salida junto al pueblo; decorado a menos de 60 m de la ruta y nunca sobre la parte que se pisa
+    const pu = esc.elementos.find(e => e.tipo === 'pueblo'), ini = esc.elementos.find(e => e.tipo === 'inicio');
+    assert.ok(pu && Math.hypot(pu.x - ini.x, pu.z - ini.z) < pu.props.radio + 70, msg + ': la salida, junto al pueblo');
+    const dEje = (x, z) => Math.min(...j.ruta.map(q => Math.hypot(q.x - x, q.z - z)));
+    const cerca = esc.elementos.filter(e => ['bosque', 'rocas', 'riscos'].includes(e.tipo)).map(e => dEje(e.x, e.z) - e.props.radio);
+    assert.ok(cerca.filter(dd => dd < 60).length >= 6, msg + ': poco decorado cerca');
+    assert.ok(esc.elementos.filter(e => ['bosque', 'rocas'].includes(e.tipo)).every(e => dEje(e.x, e.z) - e.props.radio > 6), 'nada sobre la parte que se pisa');
+  }
+});
+
+test('mundo pequeño: la ruta da la vuelta a la montaña del centro', () => {
+  const esc = E.crear({ plantilla: 'plataformas', semilla: 77, mundo: true, dificultad: 0.7 });
+  const r = esc.juego.ruta, cx = r.reduce((a, q) => a + q.x, 0) / r.length, cz = r.reduce((a, q) => a + q.z, 0) / r.length;
+  let giro = 0;
+  for (let i = 1; i < r.length; i++) { let da = Math.atan2(r[i].z - cz, r[i].x - cx) - Math.atan2(r[i - 1].z - cz, r[i - 1].x - cx); da = (da + 3 * Math.PI) % (2 * Math.PI) - Math.PI; giro += da; }
+  assert.ok(Math.abs(giro) > Math.PI, 'gira más de media vuelta: ' + giro.toFixed(2));
+  // en el centro, una montaña más alta que la cumbre del nivel
+  const cumbre = esc.juego.tramos[esc.juego.tramos.length - 1].h1;
+  let pico = -Infinity;
+  for (let x = cx - 60; x <= cx + 60; x += 5) for (let z = cz - 60; z <= cz + 60; z += 5) pico = Math.max(pico, E.alturaEn(esc, x, z));
+  assert.ok(pico > cumbre, 'montaña en el centro');
 });
