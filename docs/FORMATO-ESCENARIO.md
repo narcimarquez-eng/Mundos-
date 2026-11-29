@@ -160,7 +160,7 @@ Todas las medidas en metros, redondeadas a cm (las direcciones, a milésimas).
 **`saltos`**: cada salto obligatorio, en orden, medido en el plano XZ real (de borde a borde, con el desplazamiento lateral
 de plataformas y pilares).
 ```jsonc
-{ "tipo": "poza",       // grieta, abismo, pilares, rio, poza, muro (repisas de la pared), escalon o tejados
+{ "tipo": "poza",       // grieta, abismo, pilares, rio, poza, muro, escalon, tejados, moviles, trampolin, geiser, tirolina, nado, pared, tobogan o planeo
   "desde": { "x": -182.79, "y": 22.95, "z": -134.96 },   // punto de despegue (en el borde) y su altura
   "hasta": { "x": -180.8, "y": 23.67, "z": -132.22 },    // punto de llegada más cercano (la primera piedra) y su altura
   "distancia": 3.38,    // horizontal, de borde a borde (= |hasta − desde| en XZ)
@@ -205,10 +205,35 @@ en el último punto de `ruta`.
 Se comprueban con `Escenario.saltoCabe`: con impulso, la envolvente con `alto = impulso`
 (`largo · (1 − perdida · max(0, subida) / impulso)`); la tirolina, si baja con pendiente de 8–20 %; el nado, si `orilla ≤ 0,6`.
 
+**Habilidades** (`Escenario.crear({ …, mundo: true, habilidades: [...] })`; sin la lista, las del mundo del bioma:
+`Escenario.HABILIDADES_MUNDO`). El nivel solo pone obstáculos que se pasan con ellas y `esc.juego.habilidades` dice cuáles
+son. Cada salto que no se pasa con el salto normal lleva `requiere` (la habilidad); `Escenario.requiereSalto(salto)` lo
+calcula y `Escenario.saltoCabe(salto, habilidades)` dice si cabe. Medidas (`Escenario.HABILIDADES`), con la envolvente
+`largo · (1 − perdida · max(0, subida) / alto)` si `subida ≤ alto`:
+
+| Habilidad | Medida | Saltos |
+|---|---|---|
+| (salto normal) | largo 5, alto 2,4 | todos los demás |
+| nadar (siempre) | 3,5 m/s; sale por orillas de ≤ 0,6 m | `nado` |
+| `salto_largo` | largo 8, alto 1,2 | grietas de 5,4–6,4 m |
+| `salto_pared` | chimeneas de 2,6–4 m de ancho, cualquier altura | `pared` |
+| `deslizar` | toboganes y laderas de arena o hielo | `tobogan` |
+| `doble_salto` | largo 7,5, alto 4,2 | escalones de 3–3,9 m (`escalon`), grietas de 5,6–6,8 m subiendo 1–1,8 m |
+| `planeador` | desde h m sobre el aterrizaje, 5 + 2,5·h m (máx. 30) | `planeo` (tajo de 10–22 m bajando 6–12 m) |
+
+Mundos (`HABILIDADES_MUNDO`): `templado` (prado) `['salto_largo']`; `otono` + `salto_pared`; `desierto` + `deslizar`; `nevado`
++ `doble_salto`; `volcanico` + `planeador`. Cada mundo estrena la última y repite alguna de las anteriores.
+
+Saltos con habilidad: `pared` (chimenea) lleva `ancho` (medido en el terreno) y `caras: [{ a: {x, z}, b: {x, z} }, …]` (las
+dos paredes, de abajo a arriba entre `desde.y` y `hasta.y`); `tobogan` va de lo alto a lo bajo de la canaleta (`subida`
+negativa) con su `superficie` (`hielo` en la nieve, `arena` en el desierto, `barro` en los demás), que es además un
+elemento `zona_deslizar`.
+
 **`tramos`**: los trozos del recorrido, en orden: `{ tipo, s0, s1, h0, h1 }` (de `s0` a `s1` m de la ruta; altura del suelo
 al entrar y al salir). `tipo`: `llano`, `rampa`, `escalones`, `grieta`, `abismo`, `pilares`, `rio`, `poza`, `muro` o, en el mundo pequeño, `tejados`
 (calle con casas de azotea y, al fondo, un muro de roca a la altura `h1`), `moviles`, `trampolin`, `geiser` (lanzador al pie
-de un muro que no se sube saltando), `tirolina` (tajo largo, la ruta baja) y `nado` (remanso entre paredes).
+de un muro que no se sube saltando), `tirolina` (tajo largo, la ruta baja), `nado` (remanso entre paredes), `chimenea`,
+`tobogan` (la ruta baja), `escalon_alto` y `planeo` (la ruta baja).
 Por ejemplo `{ "tipo": "poza", "s0": 66.54, "s1": 104.27, "h0": 22.95, "h1": 22.95 }`. (Ejemplos de la semilla 7, nevado, dificultad 0,5.)
 
 **Envolvente del salto** (`Escenario.SALTO`): `largo` 5 m en horizontal, `alto` 2,4 m de subida y `perdida` 0,35. Un salto
