@@ -10,6 +10,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { Vegetacion } from './vegetacion.js';
 import { Pradera } from './pradera.js';
+import { geoSaguaro, materialCactus } from './saguaro.js';
 import { cargarGeneradorPueblos, construirPueblo, reservasDePueblo } from './pueblos3d.js';
 import { geoRocaForma, materialRoca, piedrasDe, tinteRoca, formaAzar } from './rocas.js';
 import { materialAgua, materialLava, ponerHondura, EntornoAgua } from './agua.js';
@@ -39,26 +40,11 @@ function pintarGeo(geo, color, variacion, semilla) {
 function unir(geos) { const g = mergeGeometries(geos, false); g.computeVertexNormals(); return g; }
 function mover(geo, x, y, z) { geo.translate(x, y, z); return geo; }
 
-// Columna de cactus de radio r y alto h centrada en el origen: perfil torneado con 12 costillas y punta en cúpula
-// (si redonda; si no, abierta por los dos lados, para los codos de los brazos)
-function columnaCactus(r, h, redonda = true) {
-  const perfil = [], cupula = redonda ? r : 0, recto = h - cupula;
-  if (redonda) perfil.push(new THREE.Vector2(0.001, -h / 2));
-  for (let k = 0; k <= 6; k++) perfil.push(new THREE.Vector2(r * (1.04 - 0.04 * k / 6), -h / 2 + recto * k / 6));
-  if (redonda) for (let k = 1; k <= 5; k++) { const a = k / 5 * Math.PI / 2; perfil.push(new THREE.Vector2(Math.max(0.001, r * Math.cos(a)), h / 2 - cupula + cupula * Math.sin(a))); }
-  const g = new THREE.LatheGeometry(perfil, 24);
-  const P = g.attributes.position;
-  for (let k = 0; k < P.count; k++) {
-    const x = P.getX(k), z = P.getZ(k), f = 1 + 0.09 * Math.cos(Math.atan2(z, x) * 12);
-    P.setX(k, x * f); P.setZ(k, z * f);
-  }
-  return g;
-}
-
 // Árboles a 10 m de alto (se escalan): una geometría por especie con tronco y copa en colores
 const GEO_ARBOL = {};
 function geoArbol(especie) {
   if (GEO_ARBOL[especie]) return GEO_ARBOL[especie];
+  if (especie === 'cactus') return (GEO_ARBOL[especie] = geoSaguaro()); // con textura de piel (js/saguaro.js)
   const T = '#6b4a2f', partes = [];
   switch (especie) {
     case 'pino':
@@ -91,16 +77,6 @@ function geoArbol(especie) {
       partes.push(pintarGeo(mover(new THREE.CylinderGeometry(0.2, 0.45, 7, 5), 0, 3.5, 0), '#5a4636', 0.1));
       for (let r = 0; r < 4; r++) { const b = new THREE.CylinderGeometry(0.06, 0.14, 3, 4); b.rotateZ(0.9); b.translate(1.1, 5 + r * 0.6, 0); b.rotateY(r * 1.7); partes.push(pintarGeo(b, '#5a4636', 0.1)); }
       break;
-    case 'cactus': { // saguaro: tronco con costillas, punta redondeada y brazos en codo que suben
-      const verde = '#6f9a58';
-      partes.push(pintarGeo(mover(columnaCactus(0.55, 7.2), 0, 3.6, 0), verde, 0.1, 3));
-      for (const [lado, yB, largo, alto] of [[1, 2.8, 1.0, 2.6], [-1, 3.8, 0.8, 2.0]]) {
-        const codo = columnaCactus(0.3, largo + 0.3, false).rotateZ(-lado * Math.PI / 2);
-        partes.push(pintarGeo(mover(codo, lado * (0.4 + largo / 2), yB, 0), verde, 0.1, 4));
-        partes.push(pintarGeo(mover(columnaCactus(0.32, alto), lado * (0.55 + largo), yB + alto / 2 - 0.15, 0), verde, 0.1, 5));
-      }
-      break;
-    }
     default: // roble
       partes.push(pintarGeo(mover(new THREE.CylinderGeometry(0.35, 0.55, 4.5, 6), 0, 2.25, 0), T, 0.1));
       partes.push(pintarGeo(mover(new THREE.IcosahedronGeometry(3.0, 1), 0, 6.6, 0), '#4c7d32', 0.22, 6));
@@ -226,6 +202,7 @@ function mat(color, extra) {
 }
 const MAT_VC = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, flatShading: true });
 const MAT_VC_SUAVE = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 });
+const matArbol = sp => sp === 'cactus' ? materialCactus() : MAT_VC;
 function malla(geo, material, sombra) { const m = new THREE.Mesh(geo, material); m.castShadow = sombra !== false; m.receiveShadow = true; return m; }
 
 // Formas básicas: color y, si se elige, una foto de la biblioteca repetida cada ~1,5 m (no se estira con el tamaño)
@@ -314,7 +291,7 @@ registrarDibujo('esfera', (el) => { const p = el.props; const m = malla(new THRE
 registrarDibujo('muro', (el) => { const p = el.props; const m = malla(geoForma(new THREE.BoxGeometry(p.largo, p.alto, p.grosor), p), matForma(p)); m.position.y = p.alto / 2 - 0.3; return m; });
 registrarDibujo('arbol', (el, ctx) => {
   const sp = especieReal(el.props.especie, ctx), glb = E.ARBOLES_GLB[sp];
-  if (!glb) { const m = malla(geoArbol(sp), MAT_VC); m.scale.setScalar((el.props.alto || 9) / 10); return m; }
+  if (!glb) { const m = malla(geoArbol(sp), matArbol(sp)); m.scale.setScalar((el.props.alto || 9) / 10); return m; }
   const datos = () => [{ e: sp, x: el.x, y: E.alturaEn(ctx.esc, el.x, el.z) + (el.y || 0) - 0.15, z: el.z, alto: (el.props.alto || glb.alto) * (el.escala || 1), rot: (el.rotY || 0) * DEG, tinte: 1 }];
   const g = arbolesGlb(el, ctx, datos());
   const alto = (el.props.alto || glb.alto);
@@ -370,7 +347,7 @@ registrarDibujo('bosque', (el, ctx) => {
         for (const q of lista) conModelo.push({ e: sp, x: q.x, y: q.y - 0.15, z: q.z, alto: glb.alto * (p.tamano || 1) * (0.78 + q.s * 0.44), rot: q.rot, tinte: 0.85 + q.v * 0.3 });
         continue;
       }
-      const im = new THREE.InstancedMesh(geoArbol(sp), MAT_VC, lista.length);
+      const im = new THREE.InstancedMesh(geoArbol(sp), matArbol(sp), lista.length);
       lista.forEach((q, k) => {
         const alto = p.altoMin + (p.altoMax - p.altoMin) * q.s;
         p3.set(q.x - el.x, q.y - ctx.baseY - 0.2, q.z - el.z); q4.setFromAxisAngle(ejeY, q.rot); s3.setScalar(alto / 10);
@@ -877,10 +854,8 @@ registrarDibujo('adorno', (el, ctx) => {
       g.userData.animar = t => { for (let k = 0; k < n; k++) { const f = (t * 0.12 + sem[k][1]) % 1; pos[k * 3] = sem[k][0] * (0.4 + f * 1.6); pos[k * 3 + 1] = 0.3 + f * 4; pos[k * 3 + 2] = sem[k][2] * (0.4 + f * 1.6); } geo.attributes.position.needsUpdate = true; };
       g.userData.animar(0); break;
     }
-    case 'cactus': {
-      const verde = matAd('cactus', () => new THREE.MeshStandardMaterial({ color: '#5a6e3e', roughness: 0.8 })), H = 1.6 + rnd() * 1.6;
-      cil(0.18, 0.2, H, verde, 0, H / 2, 0, 10);
-      for (const lado of [-1, 1]) if (rnd() < 0.75) { const y = H * (0.35 + rnd() * 0.3), b = cil(0.12, 0.12, 0.5, verde, lado * 0.35, y, 0, 8); b.rotation.z = Math.PI / 2; cil(0.12, 0.12, 0.7, verde, lado * 0.55, y + 0.35, 0, 8); }
+    case 'cactus': { // el mismo saguaro de los árboles, de 1,6 a 3,2 m
+      const m = malla(geoArbol('cactus'), materialCactus()); m.scale.setScalar((1.6 + rnd() * 1.6) / 10); m.rotation.y = rnd() * 6.28; g.add(m);
       break;
     }
   }

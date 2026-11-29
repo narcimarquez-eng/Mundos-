@@ -110,7 +110,9 @@ Alrededor de la cámara, con la pradera (se encienden y apagan con ella), crecen
   también en tierra, grava, hierba seca y arenisca, con más biznagas y agaves. Por manchas de ~60 m con claros de suelo
   desnudo. Nunca en caminos, plazas de pueblo, lagos, agua, pendientes fuertes ni donde se pintó «Sin vegetación».
 - Los **bosques de cactus** (`especie: 'cactus'`) ya no llevan hierba verde de sotobosque (crece este matorral) y el
-  cactus sencillo es un saguaro con costillas, punta redondeada y brazos en codo.
+  cactus sencillo (`js/saguaro.js`) es un saguaro torneado con 12 costillas, punta en cúpula, tres brazos que salen en
+  curva y suben, y piel con textura dibujada (crestas claras, surcos oscuros, areolas con espinas y la base seca).
+  También lo usa el adorno `cactus`, más pequeño.
 - Para probar: `visor.html?plantilla=desierto&semilla=5` abre una plantilla nueva sin guardarla.
 
 ### Cielo con fotos 360°
