@@ -19,8 +19,8 @@ for (const [sem, d, bioma, mundo] of workerData.casos) {
   const esc = E.crear({ plantilla: 'plataformas', semilla: sem, dificultad: d, bioma, mundo });
   const j = esc.juego;
   intentos += j.intentos;
-  const fuera = j.saltos.filter(s => s.subida > E.SALTO.alto || (s.tipo !== 'escalon' && s.distancia > E.SALTO.alcance(s.subida) + 1e-6));
-  const fueraGemas = (j.gemas || []).flatMap(g => g.saltos.filter(s => !E.saltoCabe(s)));
+  const fuera = j.saltos.filter(s => !E.saltoCabe(s, j.habilidades));
+  const fueraGemas = (j.gemas || []).flatMap(g => g.saltos.filter(s => !E.saltoCabe(s, j.habilidades)));
   if (!j.jugable || fuera.length || fueraGemas.length || (mundo && j.gemas.length !== 3)) malos.push({ sem, d, bioma, mundo, problemas: j.problemas, fuera, fueraGemas });
 }
 parentPort.postMessage({ malos, intentos, n: workerData.casos.length });

@@ -126,7 +126,7 @@ function comprobarRuta(esc) {
     for (const k of ['x', 'z']) assert.strictEqual(Math.round(q[k] * 100) / 100, q[k], 'redondeo a cm');
   });
   assert.ok(j.ruta.filter(q => q.y !== null).length > j.ruta.length * 0.4, 'la ruta tiene suelo (null: tajos y agua)');
-  const TIPOS_SALTO = ['grieta', 'abismo', 'pilares', 'rio', 'poza', 'muro', 'escalon', 'tejados', 'moviles', 'trampolin', 'geiser', 'tirolina', 'nado'];
+  const TIPOS_SALTO = ['grieta', 'abismo', 'pilares', 'rio', 'poza', 'muro', 'escalon', 'tejados', 'moviles', 'trampolin', 'geiser', 'tirolina', 'nado', 'pared', 'tobogan', 'planeo'];
   for (const sa of j.saltos) {
     assert.ok(TIPOS_SALTO.includes(sa.tipo), sa.tipo);
     for (const p of [sa.desde, sa.hasta]) for (const k of ['x', 'y', 'z']) assert.strictEqual(typeof p[k], 'number');
@@ -252,7 +252,7 @@ test('mundo pequeño: jugable, tejados con sólidos, tres gemas alcanzables y el
     assert.strictEqual(esc.elementos.filter(e => e.tipo === 'gema').length, 3);
     for (const g of j.gemas) {
       assert.ok(g.saltos.length >= 2);
-      for (const sa of g.saltos) assert.ok(E.saltoCabe(sa), `${msg}: gema ${g.orden}: ${sa.distancia} m subiendo ${sa.subida} m`);
+      for (const sa of g.saltos) assert.ok(E.saltoCabe(sa, j.habilidades), `${msg}: gema ${g.orden}: ${sa.distancia} m subiendo ${sa.subida} m`);
       const q = j.ruta[g.desde.s];
       assert.ok(Math.hypot(q.x - g.desde.x, q.z - g.desde.z) < 0.02, 'el ramal sale de un punto del eje');
       assert.ok(Math.hypot(g.x - g.desde.x, g.z - g.desde.z) > j.salto.largo, 'la gema queda fuera de la ruta');
@@ -311,7 +311,7 @@ test('mundo pequeño: plataformas móviles, que caen, trampolín, géiser, tirol
     assert.ok(pot.length === 1 && pot[0].props.tipo === POT[bioma] && pot[0].props.duracion > 0);
     // saltos: las plataformas móviles dicen cuándo saltar; trampolín y géiser, su impulso; la tirolina baja 8–20 %; a nado, orilla baja
     for (const sa of j.saltos) {
-      assert.ok(E.saltoCabe(sa), `${msg}: ${sa.tipo} ${sa.distancia} m subiendo ${sa.subida} m`);
+      assert.ok(E.saltoCabe(sa, j.habilidades), `${msg}: ${sa.tipo} ${sa.distancia} m subiendo ${sa.subida} m`);
       if (sa.tipo === 'moviles') assert.ok(sa.momento >= 0 && sa.momento < sa.periodo);
       if ((sa.tipo === 'trampolin' || sa.tipo === 'geiser') && sa.subida > 1) assert.ok(sa.impulso >= sa.subida);
       if (sa.tipo === 'geiser' && sa.impulso) assert.ok(sa.geiser.periodo > sa.geiser.activo);
@@ -329,4 +329,42 @@ test('posición de una plataforma móvil (la fórmula del juego)', () => {
   const pos = (e, t) => { const m = e.props.movimiento, w = 2 * Math.PI * (t / m.periodo + m.fase); return { x: e.x + m.eje[0] * m.amplitud * Math.sin(w), z: e.z + m.eje[2] * m.amplitud * Math.sin(w) }; };
   const cerca = q => els.some(e => { const c = pos(e, sa.momento); return Math.hypot(c.x - q.x, c.z - q.z) <= e.props.ancho / 2 + 0.05; });
   assert.ok(cerca(sa.hasta) || cerca(sa.desde));
+});
+
+// ---------------------------------------------------------------------------
+// Bloque 3: habilidades. Cada mundo pone obstáculos que solo se pasan con sus habilidades (y nada que pida otras)
+test('habilidades: cada mundo estrena la suya y solo pide las que tiene', () => {
+  const NUEVA = { templado: 'salto_largo', otono: 'salto_pared', desierto: 'deslizar', nevado: 'doble_salto', volcanico: 'planeador' };
+  for (const [sem, bioma] of [[71, 'templado'], [72, 'otono'], [73, 'desierto'], [74, 'nevado'], [75, 'volcanico']]) {
+    const esc = E.crear({ plantilla: 'plataformas', semilla: sem, mundo: true, dificultad: 0.7, bioma });
+    const j = esc.juego, msg = `semilla ${sem}, ${bioma}`;
+    assert.ok(j.jugable, msg + ': ' + j.problemas.join(', '));
+    assert.deepStrictEqual(j.habilidades, E.HABILIDADES_MUNDO[bioma]);
+    const pide = new Set(j.saltos.concat(...j.gemas.map(g => g.saltos)).map(sa => sa.requiere).filter(Boolean));
+    assert.ok(pide.has(NUEVA[bioma]), msg + ': no estrena ' + NUEVA[bioma]);
+    for (const h of pide) assert.ok(j.habilidades.includes(h), msg + ': pide ' + h);
+    for (const sa of j.saltos) {
+      assert.ok(E.saltoCabe(sa, j.habilidades), `${msg}: ${sa.tipo} ${sa.distancia}/${sa.subida}`);
+      assert.strictEqual(sa.requiere || null, E.requiereSalto(sa));
+      if (sa.requiere) assert.ok(!E.saltoCabe(sa), msg + ': con el salto normal no debería caber');
+      if (sa.tipo === 'pared') { assert.ok(sa.ancho >= 2.6 && sa.ancho <= 4 && sa.caras.length === 2 && sa.subida >= 8); }
+      if (sa.tipo === 'tobogan') { assert.ok(sa.subida < 0 && ['hielo', 'arena', 'barro'].includes(sa.superficie)); assert.ok(esc.elementos.some(e => e.tipo === 'zona_deslizar' && e.props.superficie === sa.superficie)); }
+    }
+  }
+  // sin habilidades (lista vacía), nada que las pida
+  const esc = E.crear({ plantilla: 'plataformas', semilla: 76, mundo: true, dificultad: 0.7, bioma: 'volcanico', habilidades: [] });
+  assert.ok(esc.juego.jugable && esc.juego.saltos.every(sa => !sa.requiere && E.saltoCabe(sa)));
+});
+
+test('envolventes de las habilidades', () => {
+  const sa = (tipo, distancia, subida, extra) => Object.assign({ tipo, distancia, subida }, extra || {});
+  assert.strictEqual(E.requiereSalto(sa('grieta', 4.9, 0)), null);
+  assert.strictEqual(E.requiereSalto(sa('grieta', 7.5, 0)), 'salto_largo');
+  assert.strictEqual(E.requiereSalto(sa('grieta', 6.4, 1.5)), 'doble_salto');
+  assert.strictEqual(E.requiereSalto(sa('planeo', 20, -7)), 'planeador');
+  assert.strictEqual(E.requiereSalto(sa('planeo', 31, -20)), 'imposible');
+  assert.strictEqual(E.requiereSalto(sa('escalon', 0, 3.5)), 'doble_salto');
+  assert.ok(E.saltoCabe(sa('grieta', 7.5, 0), ['salto_largo']) && !E.saltoCabe(sa('grieta', 7.5, 0), []));
+  assert.ok(E.saltoCabe(sa('grieta', 7.2, 0), ['doble_salto']), 'el doble salto también vale para un salto largo');
+  assert.ok(E.saltoCabe(sa('pared', 3, 12, { ancho: 3.2 }), ['salto_pared']) && !E.saltoCabe(sa('pared', 3, 12, { ancho: 4.5 }), ['salto_pared']));
 });

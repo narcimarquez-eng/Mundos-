@@ -1923,6 +1923,42 @@
     perdida: { value: 0.35 },
     alcance: { value: subida => subida > SALTO.alto + 1e-9 ? 0 : SALTO.largo * (1 - SALTO.perdida * Math.max(0, subida) / SALTO.alto) }
   });
+  // Habilidades del jugador (medidas del juego). Nadar, siempre (3,5 m/s; se sale por orillas de ≤ 0,6 m).
+  //   salto_largo (siempre): corriendo y agachado, 8 m de largo con 1,2 m de subida como mucho
+  //   salto_pared: chimeneas de 2,6–4 m de ancho, de cualquier altura (rebotando de pared a pared)
+  //   deslizar: toboganes y laderas de arena o hielo
+  //   doble_salto: 4,2 m de alto y 7,5 m de largo
+  //   planeador: desde h m por encima del aterrizaje, 5 + 2,5·h m de alcance (como mucho 30)
+  // Cada salto con subida u cabe en la envolvente de su habilidad: largo · (1 − perdida · max(0, u) / alto) si u ≤ alto.
+  const HABILIDADES = {
+    nadar: { velocidad: 3.5, orilla: 0.6 },
+    salto_largo: { largo: 8, alto: 1.2 },
+    salto_pared: { anchoMin: 2.6, anchoMax: 4 },
+    deslizar: {},
+    doble_salto: { largo: 7.5, alto: 4.2 },
+    planeador: { base: 5, porMetro: 2.5, max: 30 }
+  };
+  const ORDEN_HABILIDADES = ['salto_largo', 'salto_pared', 'deslizar', 'doble_salto', 'planeador'];
+  // las de cada mundo (lo que el juego pasa por defecto): prado, otoño, desierto, nevado, volcánico
+  const HABILIDADES_MUNDO = { templado: ['salto_largo'], tropical: ['salto_largo'], otono: ['salto_largo', 'salto_pared'], desierto: ['salto_largo', 'salto_pared', 'deslizar'],
+    nevado: ['salto_largo', 'salto_pared', 'deslizar', 'doble_salto'], volcanico: ['salto_largo', 'salto_pared', 'deslizar', 'doble_salto', 'planeador'] };
+  const envolvente = (largo, alto, u, d) => u <= alto + 1e-9 && d <= largo * (1 - SALTO.perdida * Math.max(0, u) / alto) + 1e-6;
+  // ¿Qué hace falta para este salto? null: el salto normal; si no, la primera habilidad (en el orden de los mundos) con la
+  // que cabe, o 'imposible'
+  function requiereSalto(j) {
+    if (j.tipo === 'pared') return 'salto_pared';
+    if (j.tipo === 'tobogan') return 'deslizar';
+    if (j.tipo === 'nado') return j.orilla <= HABILIDADES.nadar.orilla + 1e-6 ? null : 'imposible';
+    if (j.tipo === 'tirolina') { const pd = -j.subida / Math.max(0.01, j.distancia); return pd >= 0.08 - 1e-6 && pd <= 0.2 + 1e-6 ? null : 'imposible'; }
+    if (j.tipo === 'escalon' && !j.impulso) { if (j.subida < SALTO.alto) return null; return j.subida <= HABILIDADES.doble_salto.alto ? 'doble_salto' : 'imposible'; }
+    if (j.impulso) return envolvente(SALTO.largo, j.impulso, j.subida, j.distancia) ? null : 'imposible';
+    if (envolvente(SALTO.largo, SALTO.alto, j.subida, j.distancia)) return null;
+    if (envolvente(HABILIDADES.salto_largo.largo, HABILIDADES.salto_largo.alto, j.subida, j.distancia)) return 'salto_largo';
+    if (envolvente(HABILIDADES.doble_salto.largo, HABILIDADES.doble_salto.alto, j.subida, j.distancia)) return 'doble_salto';
+    const H = HABILIDADES.planeador;
+    if (j.subida <= 0 && j.distancia <= Math.min(H.max, H.base + H.porMetro * -j.subida) + 1e-6) return 'planeador';
+    return 'imposible';
+  }
   // Aspecto del nivel según el bioma: suelos pintados (ladera, senda, lecho), piedra de las paredes, hierba automática,
   // árboles, agua (o lava), pueblo, cima y ambiente. El templado es el de siempre (null = no se toca nada).
   const PALETAS_PLATAFORMAS = {
@@ -2017,7 +2053,7 @@
   // piedras grandes, un solo bloque de agua) a uno largo y exigente (d = 1: seis bloques, huecos cerca del alcance).
   // Los huecos se miden de borde a borde en el plano (con el desplazamiento lateral de cada pieza) y nunca pasan de la
   // envolvente del salto (SALTO.alcance) menos un margen, así la comprobación estricta pasa a la primera casi siempre.
-  function tramosGraduados(rng, d, ANCHO, mundo, bioma) {
+  function tramosGraduados(rng, d, ANCHO, mundo, bioma, habs) {
     const L = (a, b) => a + (b - a) * d, T = [], M = mundo ? 1.0 : 0.8; // (en el lazo la ruta va en todas las direcciones: bordes más escalonados)
     const alc = u => Math.max(1.5, SALTO.alcance(u) - M);
     const hueco = u => Math.min(rng.range(L(2.1, 3.5), L(2.8, 4.6)), alc(u));
@@ -2133,6 +2169,34 @@
     // Nado: un remanso entre paredes que se cruza nadando, con orillas a 0,5 m sobre el agua
     const nado = () => T.push({ tipo: 'nado', largo: rng.range(L(14, 22), L(22, 34)) });
     const ctrl = () => llano(12, { control: true });
+    // ----- Tramos que piden habilidad (bloque 3) -----
+    const grietaLarga = () => { const g = Math.min(rng.range(L(5.4, 5.9), L(5.9, 6.4)), HABILIDADES.salto_largo.largo - 1.6); T.push({ tipo: 'grieta', largo: g + 2 * BORDE, requiere: 'salto_largo' }); };
+    const grietaDoble = () => {
+      const rise = rng.range(1, 1.8), Hd = HABILIDADES.doble_salto;
+      const g = Math.min(rng.range(L(5.6, 6.2), L(6.2, 6.8)), Hd.largo * (1 - SALTO.perdida * rise / Hd.alto) - M);
+      T.push({ tipo: 'grieta', largo: g + 2 * BORDE, sube: rise, requiere: 'doble_salto' });
+    };
+    // chimenea: un tajo vertical de ~3,75 m entre dos paredes de roca, de 8–16 m, que solo se sube rebotando
+    const chimenea = () => { const Lc = rng.range(4, 6); T.push({ tipo: 'chimenea', largo: Lc + 4, Lc, w: rng.range(4.05, 4.15), sube: rng.range(L(8, 11), L(11, 16)), requiere: 'salto_pared' }); };
+    // tobogán: canaleta de 25–32° y 30–60 m de bajada con suelo que resbala (la ruta baja)
+    const tobogan = () => { const largo = rng.range(L(30, 40), L(40, 60)), ang = rng.range(25, 32) * Math.PI / 180; T.push({ tipo: 'tobogan', largo, baja: largo * Math.tan(ang), angulo: ang, requiere: 'deslizar' }); };
+    // escalón de 3–3,9 m: con el doble salto
+    const escalonAlto = () => T.push({ tipo: 'escalon_alto', largo: 10, sPared: 4, sube: rng.range(3, L(3.4, 3.9)), requiere: 'doble_salto' });
+    // planeo: desde lo alto de un cortado de 6–12 m, un tajo de 10–22 m (la ruta baja)
+    const planeo = () => {
+      const hD = rng.range(L(6, 8), L(8, 12)), Hp = HABILIDADES.planeador;
+      const D = Math.min(rng.range(L(10, 14), L(14, 22)), Hp.base + Hp.porMetro * hD - M - 1);
+      T.push({ tipo: 'planeo', largo: D + 2 * BORDE, baja: hD, requiere: 'planeador' });
+    };
+    const deHabilidad = {
+      salto_largo: [() => { llano(10); grietaLarga(); ctrl(); }],
+      salto_pared: [() => { chimenea(); ctrl(); }],
+      // (antes del tobogán y del planeo, una rampa que sube lo que luego se baja: la ruta no vuelve a ras del valle, donde
+      // los tajos se podrían rodear)
+      deslizar: [() => { tobogan(); const tb = T.pop(); rampa(Math.max(30, tb.baja / 0.45), tb.baja); T.push(tb); llano(14, { control: true }); }],
+      doble_salto: [() => { escalonAlto(); ctrl(); }, () => { llano(8); grietaDoble(); ctrl(); }],
+      planeador: [() => { planeo(); const pl = T.pop(); rampa(Math.max(30, pl.baja / 0.3), pl.baja); T.push(pl); ctrl(); }]
+    };
     const delMundo = {
       trampolin: () => { lanzador('trampolin'); ctrl(); },
       moviles: () => { rampa(20, L(2, 4)); moviles(Math.round(L(2, 4))); ctrl(); },
@@ -2168,6 +2232,12 @@
       while (otros.length > nOtros) otros.splice(rng.int(0, otros.length - 1), 1);
       const aguaM = bioma === 'volcanico' ? agua : agua; // (la lava es «agua» que no se nada)
       elegidos = nuevos.concat(otros, nB >= 3 ? aguaM : [aguaM[rng.int(0, 1)]]);
+      // habilidades: la más nueva del mundo, siempre (todos sus tramos); de las de antes, alguna según la dificultad
+      const hs = ORDEN_HABILIDADES.filter(h => (habs || []).includes(h));
+      if (hs.length) {
+        elegidos.push(...deHabilidad[hs[hs.length - 1]]);
+        for (const h of hs.slice(0, -1)) if (rng.next() < 0.35 + d * 0.5) { const op = deHabilidad[h]; elegidos.push(op[rng.int(0, op.length - 1)]); }
+      }
     } else if (nB === 1) elegidos = [agua[rng.int(0, 1)]];
     else {
       const otros = bloques.slice();
@@ -2190,8 +2260,10 @@
     const mundo = !!opts.mundo;
     const dif = opts.dificultad == null || isNaN(+opts.dificultad) ? (mundo ? 0.5 : null) : clamp(+opts.dificultad, 0, 1);
     const pal = paletaPlataformas(t.bioma);
+    // habilidades (solo en el mundo pequeño): las que se pidan o, si no, las del mundo del bioma
+    const habs = mundo ? (Array.isArray(opts.habilidades) ? opts.habilidades.slice() : (HABILIDADES_MUNDO[t.bioma] || HABILIDADES_MUNDO.templado).slice()) : [];
     const ANCHO = opts.ancho || (dif == null ? 9 : lerp(11, 6.5, dif)); // media anchura de la parte transitable
-    const tramos = dif == null ? tramosPlataformas(rng) : tramosGraduados(rng, dif, ANCHO, mundo, t.bioma);
+    const tramos = dif == null ? tramosPlataformas(rng) : tramosGraduados(rng, dif, ANCHO, mundo, t.bioma, habs);
     let total = 0;
     for (const tr of tramos) { tr.s0 = total; total += tr.largo; tr.s1 = total; }
     // 1. Eje de la ruta: serpentea de una esquina a la contraria sin salirse del terreno
@@ -2251,7 +2323,8 @@
       else if (tr.tipo === 'abismo' || tr.tipo === 'pilares' || tr.tipo === 'rio') H += tr.sube;
       else if (tr.tipo === 'muro') H += tr.alto;
       else if (tr.tipo === 'tejados' || tr.tipo === 'moviles' || tr.tipo === 'trampolin' || tr.tipo === 'geiser') H += tr.sube;
-      else if (tr.tipo === 'tirolina') H -= tr.baja;
+      else if (tr.tipo === 'tirolina' || tr.tipo === 'tobogan' || tr.tipo === 'planeo') H -= tr.baja;
+      else if (tr.tipo === 'chimenea' || tr.tipo === 'escalon_alto' || (tr.tipo === 'grieta' && tr.sube)) H += tr.sube;
       tr.h1 = H;
     }
     const Nv = crearRuido(rng.int(1, 99999));
@@ -2264,13 +2337,17 @@
         case 'escalones': { const k = Math.min(tr.n, Math.max(0, Math.floor((u - 1) / tr.huella) + 1)); return { h: tr.h0 + k * tr.alto }; }
         // en los bordes del tajo el suelo llega hasta el último punto de la rejilla (si no, al interpolar entre
         // puntos el hueco saldría una celda más ancho por cada lado)
-        case 'trampolin': case 'geiser': return { h: u > tr.sPared - p * 0.8 ? tr.h1 : tr.h0 };
+        case 'trampolin': case 'geiser': case 'escalon_alto': return { h: u > tr.sPared - p * 0.8 ? tr.h1 : tr.h0 };
+        case 'chimenea': // el fondo entre las dos paredes, a h0; las paredes y lo de arriba, a h1
+          return u < tr.Lc && Math.abs(lat) < tr.w / 2 ? { h: tr.h0 } : u < tr.Lc ? { h: tr.h1, pared: true } : { h: tr.h1 };
+        case 'tobogan': // canaleta: bajada recta y bordes algo más altos
+          return { h: tr.h0 - tr.baja * Math.min(1, Math.max(0, u / tr.largo)) + (Math.abs(lat) > ANCHO * 0.6 ? 1 : 0) };
         case 'nado': {
           // remanso: agua entre dos paredes altas; orillas a 0,5 m sobre el agua
           if (u < p * 0.8 || u > tr.largo - p * 0.8) return { h: u < tr.largo / 2 ? tr.h0 : tr.h1 };
           return Math.abs(lat) < ANCHO - 1 ? { h: tr.h0 - 3.5, charca: true } : { h: tr.h0 + 5, pared: true };
         }
-        case 'grieta': case 'abismo': case 'moviles': case 'tirolina': return u < p * 0.8 ? { h: tr.h0 } : u > tr.largo - p * 0.8 ? { h: tr.h1 } : { h: tr.h0, hueco: true };
+        case 'grieta': case 'abismo': case 'moviles': case 'tirolina': case 'planeo': return u < p * 0.8 ? { h: tr.h0 } : u > tr.largo - p * 0.8 ? { h: tr.h1 } : { h: tr.h0, hueco: true };
         case 'muro': return { h: u < tr.largo - 2 + Nv.ruido(lat / 6, tr.s0) * 0.8 ? tr.h0 : tr.h1 };
         case 'tejados': return { h: u > tr.sPared - p * 0.8 ? tr.h1 : tr.h0 }; // calle y, al fondo, el muro de roca
         case 'lago': {
@@ -2359,6 +2436,15 @@
       const empinado = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a2, b2]) => { const ii = i + a2, jj = j + b2; return ii >= 0 && jj >= 0 && ii < r && jj < r && Math.abs(t.alturas[jj * r + ii] - h) > p * 0.9; });
       if (!empinado) t.materiales[k] = pal.senda;
     }
+    // el suelo de los toboganes: hielo en la nieve, arena en el desierto, barro en los demás (sin hierba)
+    const SUP_TOBOGAN = { nevado: ['hielo', 12], desierto: ['arena', 5] }[t.bioma] || ['barro', 8];
+    for (const tr of tramos) if (tr.tipo === 'tobogan') {
+      tr.superficie = SUP_TOBOGAN[0];
+      for (let u = 0; u <= tr.largo; u += 0.5) for (let lat = -ANCHO * 0.6; lat <= ANCHO * 0.6; lat += 0.5) {
+        const q = aMundo(tr.s0 + u, lat), g = aRejilla(esc, q.x, q.z), i = Math.round(g.gi), j = Math.round(g.gj);
+        if (i >= 0 && j >= 0 && i < r && j < r) t.materiales[j * r + i] = SUP_TOBOGAN[1];
+      }
+    }
     t.rocaPared = t.rocaPared || pal.roca;
     // 5. Elementos: salida, controles, plataformas, repisas, monedas, meta y un punto de vista
     const rotEn = s => { const q = en(s); return Math.round(Math.atan2(q.tx, q.tz) * 180 / Math.PI); };
@@ -2433,6 +2519,13 @@
         el.rotY = rotEn(tr.s0); el.y = Math.max(0, tr.h0 - alturaEn(esc, el.x, el.z));
         tr.tirEl = el;
       }
+      if (tr.tipo === 'tobogan') {
+        const sm = tr.s0 + tr.largo / 2, q = en(sm);
+        const z = crearElemento(esc, 'zona_deslizar', Math.round(q.x * 10) / 10, Math.round(q.z * 10) / 10, { ancho: Math.round(ANCHO * 1.2 * 10) / 10, largo: Math.round(tr.largo * 10) / 10, superficie: tr.superficie, nombre: 'Tobogán' });
+        z.rotY = rotEn(sm); z.y = Math.max(0, (tr.h0 + tr.h1) / 2 - alturaEn(esc, z.x, z.z));
+        moneda(sm, 0, (tr.h0 + tr.h1) / 2);
+      }
+      if (tr.tipo === 'chimenea' || tr.tipo === 'escalon_alto' || tr.tipo === 'planeo') moneda(tr.s1 + 2, 0, tr.h1);
       if (tr.tipo === 'nado') {
         const sm = tr.s0 + tr.largo / 2, q = en(sm);
         const ag = crearElemento(esc, 'agua', Math.round(q.x * 10) / 10, Math.round(q.z * 10) / 10, { ancho: Math.round(((ANCHO - 1) * 2 + 3) * 10) / 10, largo: Math.round(tr.largo * 10) / 10,
@@ -2550,7 +2643,7 @@
     const fin = en(total - 10), mitad = en(total * 0.5);
     const v = crearElemento(esc, 'camara', Math.round(mitad.x - mitad.tz * 70), Math.round(mitad.z + mitad.tx * 70), { altura: 40, inclinacion: -15 });
     v.rotY = Math.round(Math.atan2(fin.x - v.x, fin.z - v.z) * 180 / Math.PI);
-    return { eje, tramos, total, plataformas, salto: SALTO, ancho: ANCHO, distRuta: mejorD, ejeCercano: mejorI, dificultad: dif, perfil, mundo, centro, radioFinal, gemas };
+    return { eje, tramos, total, plataformas, salto: SALTO, ancho: ANCHO, distRuta: mejorD, ejeCercano: mejorI, dificultad: dif, perfil, mundo, centro, radioFinal, gemas, habilidades: habs };
   }
 
   // ---------------------------------------------------------------------------
@@ -2672,6 +2765,23 @@
         out.push({ tipo: 'tirolina', desde: { x: r2(e.x), y: r2(y0), z: r2(e.z) }, hasta: { x: r2(h.x), y: r2(h.y), z: r2(h.z) }, distancia: r2(Math.hypot(h.x - e.x, h.z - e.z)), subida: r2(h.y - y0), tramo: tramos.indexOf(tr) });
       }
       if (tr.tipo === 'nado') salto('nado', tr, borde(tr, 0, tr.h0), borde(tr, 1, tr.h1), { orilla: r2(tr.h1 - tr.nivelAgua) });
+      if (tr.tipo === 'planeo') cadena('planeo', tr, [borde(tr, 0, tr.h0), borde(tr, 1, tr.h1)]);
+      if (tr.tipo === 'escalon_alto') {
+        const a = aM(tr.s0 + tr.sPared, 0);
+        out.push({ tipo: 'escalon', desde: { x: r2(a.x), y: r2(tr.h0), z: r2(a.z) }, hasta: { x: r2(a.x), y: r2(tr.h1), z: r2(a.z) }, distancia: 0, subida: r2(tr.h1 - tr.h0), tramo: tramos.indexOf(tr) });
+      }
+      if (tr.tipo === 'tobogan') {
+        const a = aM(tr.s0 + 0.5, 0), b = aM(tr.s1 - 0.5, 0);
+        out.push({ tipo: 'tobogan', desde: { x: r2(a.x), y: r2(tr.h0), z: r2(a.z) }, hasta: { x: r2(b.x), y: r2(tr.h1), z: r2(b.z) }, distancia: r2(Math.hypot(b.x - a.x, b.z - a.z)), subida: r2(tr.h1 - tr.h0), superficie: tr.superficie, tramo: tramos.indexOf(tr) });
+      }
+      if (tr.tipo === 'chimenea') {
+        // las dos caras, medidas en el terreno (donde el suelo sube más de 1 m sobre el fondo), a media altura del tajo
+        const um = tr.s0 + tr.Lc / 2, lado = sg => { let l = 0; while (l < 6 && suelo(um, sg * (l + 0.05)) < tr.h0 + 1) l += 0.05; return l; };
+        const li = lado(-1), ld = lado(1), cara = lat => { const a = aM(tr.s0 + 0.3, lat), b = aM(tr.s0 + tr.Lc - 0.3, lat); return { a: { x: r2(a.x), z: r2(a.z) }, b: { x: r2(b.x), z: r2(b.z) } }; };
+        const de = aM(um, (ld - li) / 2), ha = aM(tr.s0 + tr.Lc + 1, 0);
+        out.push({ tipo: 'pared', desde: { x: r2(de.x), y: r2(tr.h0), z: r2(de.z) }, hasta: { x: r2(ha.x), y: r2(tr.h1), z: r2(ha.z) }, distancia: r2(Math.hypot(ha.x - de.x, ha.z - de.z)),
+          subida: r2(tr.h1 - tr.h0), ancho: r2(li + ld), caras: [cara(-li), cara(ld)], tramo: tramos.indexOf(tr) });
+      }
       if (tr.tipo === 'tejados' && tr.casasEls) { // de la calle al primer tejado (subiendo sin avanzar), de tejado en tejado y al muro
         const e0 = tr.casasEls[0];
         cadena('tejados', tr, [{ pts: [{ x: e0.x, z: e0.z }], r: 0, y: tr.h0 }].concat(tr.casasEls.map(caja), [borde({ s0: tr.s0, s1: tr.s0 + tr.sPared }, 1, tr.h1)]));
@@ -2693,17 +2803,27 @@
       cadena('gema', g.tramo, [{ pts, r: 0, y: g.h }].concat(g.plats.map(p => caja(p.el))));
       return out.splice(fin);
     });
+    // lo que hace falta para cada salto (si no basta con el salto normal): requiere = habilidad
+    for (const j of out.concat(...out.gemas)) { const rq = requiereSalto(j); if (rq) j.requiere = rq; }
     return out;
   }
   // ¿Cabe el salto en la parábola? (subida ≤ SALTO.alto y distancia ≤ SALTO.alcance(subida))
   // Con impulso (trampolín, géiser) la envolvente es la misma con alto = impulso. La tirolina, si baja con pendiente de
   // 8–20 %. El nado, si la orilla de salida está a ≤ 0,6 m sobre el agua.
-  const saltoCabe = j => {
-    if (j.tipo === 'escalon') return j.subida < SALTO.alto;
-    if (j.tipo === 'nado') return j.orilla <= 0.6 + 1e-6;
-    if (j.tipo === 'tirolina') { const pd = -j.subida / Math.max(0.01, j.distancia); return pd >= 0.08 - 1e-6 && pd <= 0.2 + 1e-6; }
-    const alto = j.impulso || SALTO.alto;
-    return j.subida <= alto + 1e-9 && j.distancia <= SALTO.largo * (1 - SALTO.perdida * Math.max(0, j.subida) / alto) + 1e-6;
+  // Con habilidades (lista), también si cabe con alguna de ellas (y la chimenea, si su ancho está entre 2,6 y 4 m).
+  const saltoCabe = (j, habilidades) => {
+    const r = requiereSalto(j);
+    if (r === null) return true;
+    if (r === 'imposible' || !habilidades || !habilidades.includes(r)) {
+      // otra habilidad de las que hay, más «cara», también puede valer (p. ej. el doble salto para un salto largo)
+      if (r === 'imposible' || !habilidades) return false;
+      const H = HABILIDADES;
+      if (habilidades.includes('doble_salto') && envolvente(H.doble_salto.largo, H.doble_salto.alto, j.subida, j.distancia) && j.tipo !== 'pared' && j.tipo !== 'tobogan') return true;
+      if (habilidades.includes('planeador') && j.subida <= 0 && j.distancia <= Math.min(H.planeador.max, H.planeador.base + H.planeador.porMetro * -j.subida) && j.tipo !== 'pared' && j.tipo !== 'tobogan') return true;
+      return false;
+    }
+    if (r === 'salto_pared') return j.ancho >= HABILIDADES.salto_pared.anchoMin - 1e-6 && j.ancho <= HABILIDADES.salto_pared.anchoMax + 1e-6;
+    return true;
   };
 
   // Datos de la ruta para el juego (un bot que recorra el nivel, pruebas de física): el eje cada metro con la altura
@@ -2754,10 +2874,12 @@
         let prev = suelo(tr.s0 + 1, 0);
         for (let s = tr.s0 + 1.5; s < tr.s1 - 1; s += 0.5) { const h = suelo(s, 0); if (h - prev >= salto.alto) { mal.push(tr.tipo + ': escalón demasiado alto'); break; } prev = h; }
       }
-      if (tr.tipo === 'grieta' || tr.tipo === 'abismo' || tr.tipo === 'rio' || tr.tipo === 'moviles' || tr.tipo === 'tirolina') {
+      if (tr.tipo === 'grieta' || tr.tipo === 'abismo' || tr.tipo === 'rio' || tr.tipo === 'moviles' || tr.tipo === 'tirolina' || tr.tipo === 'planeo') {
         const sm = tr.tipo === 'rio' ? tr.s0 + (tr.pi[0].s + tr.pi[1].s) / 2 : (tr.s0 + tr.s1) / 2;
         const libre = lat => tr.tipo !== 'rio' || !tr.pi.some(pi => Math.hypot(sm - tr.s0 - pi.s, lat - pi.lat) < pi.r + 1.5);
-        if ([0, -14, 14, -25, 25, -40, 40].some(lat => libre(lat) && suelo(sm, lat) >= tr.h0 - 6)) mal.push(tr.tipo + ': se puede rodear o no es hondo');
+        // (en el mundo pequeño, lo que ya es otra vuelta de la espiral no cuenta: es otra parte de la ruta, con su cortado)
+        const otraVuelta = lat => { if (!n.mundo) return false; const q = aM(sm, lat), g = aRejilla(esc, q.x, q.z), r = esc.terreno.res, i = n.ejeCercano[Math.round(g.gj) * r + Math.round(g.gi)]; return i >= 0 && Math.abs(eje[i].s - sm) > 30; };
+        if ([0, -14, 14, -25, 25, -40, 40].some(lat => libre(lat) && !otraVuelta(lat) && suelo(sm, lat) >= tr.h0 - 6)) mal.push(tr.tipo + ': se puede rodear o no es hondo');
       }
       if (tr.tipo === 'lago' && !opts.estricto) {
         let sP = tr.s0, hP = tr.h0;
@@ -2804,9 +2926,9 @@
     if (opts.estricto) {
       const saltos = opts.saltos || saltosPlataformas(esc, n);
       for (const j of saltos) if (j.tipo === 'grieta' && j.distancia < 1.5) mal.push('grieta: demasiado estrecha');
-      for (const lista of saltos.gemas || []) for (const j of lista) if (!saltoCabe(j)) mal.push(`gema: salto de ${j.distancia.toFixed(2)} m subiendo ${j.subida.toFixed(2)} m`);
+      for (const lista of saltos.gemas || []) for (const j of lista) if (!saltoCabe(j, n.habilidades)) mal.push(`gema: salto de ${j.distancia.toFixed(2)} m subiendo ${j.subida.toFixed(2)} m`);
       if (n.mundo && (n.gemas || []).length < 3) mal.push('faltan gemas');
-      for (const j of saltos) if (!saltoCabe(j)) mal.push(`${j.tipo}: salto de ${j.distancia.toFixed(2)} m subiendo ${j.subida.toFixed(2)} m (alcance ${SALTO.alcance(j.subida).toFixed(2)} m)`);
+      for (const j of saltos) if (!saltoCabe(j, n.habilidades)) mal.push(`${j.tipo}${j.requiere ? ' (' + j.requiere + ')' : ''}: salto de ${j.distancia.toFixed(2)} m subiendo ${j.subida.toFixed(2)} m (alcance ${SALTO.alcance(j.subida).toFixed(2)} m)`);
     }
     return [...new Set(mal)];
   }
@@ -2825,8 +2947,9 @@
       let nivel = null, problemas = [], intento = 0, saltos = null;
       for (; intento < (estricto ? 12 : 8); intento++) {
         esc.elementos = []; esc.caminos = []; esc.terreno.materiales.fill(0);
-        generarTerreno(esc, { tipo: 'colinas', escala: 260, altura: 10, octavas: 4 });
-        nivel = nivelPlataformas(esc, rng, { dificultad: dif, mundo });
+        // (en el mundo pequeño, el valle más llano: la ruta va siempre por encima y las montañas las pone el decorado)
+        generarTerreno(esc, { tipo: 'colinas', escala: 260, altura: mundo ? 4 : 10, octavas: 4 });
+        nivel = nivelPlataformas(esc, rng, { dificultad: dif, mundo, habilidades: opts.habilidades });
         if (mundo) decorarMundo(esc, rng, nivel);       // montaña del centro, pueblo junto a la salida y decorado cerca
         else decorarValle(esc, rng, nivel);             // montañas, lagos, río y pueblo (lejos de la ruta)
         saltos = saltosPlataformas(esc, nivel);
@@ -2850,7 +2973,7 @@
       if (estricto) { esc.juego.salto.perdida = SALTO.perdida; esc.juego.estricto = true; }
       if (dif != null) esc.juego.dificultad = dif;
       if (!clasico) esc.juego.bioma = bioma;
-      if (mundo) { esc.juego.mundo = true; esc.ambiente.niebla = Math.min(0.75, (esc.ambiente.niebla || 0.35) + 0.1); }
+      if (mundo) { esc.juego.mundo = true; esc.juego.habilidades = nivel.habilidades.slice(); esc.ambiente.niebla = Math.min(0.75, (esc.ambiente.niebla || 0.35) + 0.1); }
       Object.assign(esc.juego, rutaJuegoPlataformas(esc, nivel, saltos));
     } });
 
@@ -3298,7 +3421,7 @@
   }
 
   const API = {
-    FORMATO, VERSION, RPG_BASE, nivelPlataformas, decorarMundo, comprobarNivelPlataformas, saltosPlataformas, rutaJuegoPlataformas, saltoCabe, SALTO, BIOMAS_PLATAFORMAS, PALETAS_PLATAFORMAS, MATERIALES, MATERIAL_PIEDRA, ROCAS_PARED, piedraPared, riscosEnLaderas, perfilEscalones, BIOMAS, TIPOS, GRUPOS, PLANTILLAS, TIPOS_TERRENO, TIPOS_CAMINO, ESPECIES, ESTILOS_PUEBLO, ARBOLES_GLB, MEZCLA_BIOMA, registrarArbolGlb,
+    FORMATO, VERSION, RPG_BASE, nivelPlataformas, decorarMundo, comprobarNivelPlataformas, saltosPlataformas, rutaJuegoPlataformas, saltoCabe, requiereSalto, HABILIDADES, HABILIDADES_MUNDO, SALTO, BIOMAS_PLATAFORMAS, PALETAS_PLATAFORMAS, MATERIALES, MATERIAL_PIEDRA, ROCAS_PARED, piedraPared, riscosEnLaderas, perfilEscalones, BIOMAS, TIPOS, GRUPOS, PLANTILLAS, TIPOS_TERRENO, TIPOS_CAMINO, ESPECIES, ESTILOS_PUEBLO, ARBOLES_GLB, MEZCLA_BIOMA, registrarArbolGlb,
     mulberry32, crearAzar, crearRuido, hashTexto, clamp, lerp,
     registrarTipo, registrarPlantilla, leerRuta, escribirRuta, cfgPuebloPorDefecto, radioPueblo,
     crearVacio, crear, generarTerreno, paso, idx, xDe, aRejilla, dentro, alturaEn, sueloEn, pendienteIdx, rangoAlturas, rangoCache, olvidarRango,
