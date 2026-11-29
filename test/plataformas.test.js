@@ -126,7 +126,7 @@ function comprobarRuta(esc) {
     for (const k of ['x', 'z']) assert.strictEqual(Math.round(q[k] * 100) / 100, q[k], 'redondeo a cm');
   });
   assert.ok(j.ruta.filter(q => q.y !== null).length > j.ruta.length * 0.4, 'la ruta tiene suelo (null: tajos y agua)');
-  const TIPOS_SALTO = ['grieta', 'abismo', 'pilares', 'rio', 'poza', 'muro', 'escalon', 'tejados'];
+  const TIPOS_SALTO = ['grieta', 'abismo', 'pilares', 'rio', 'poza', 'muro', 'escalon', 'tejados', 'moviles', 'trampolin', 'geiser', 'tirolina', 'nado'];
   for (const sa of j.saltos) {
     assert.ok(TIPOS_SALTO.includes(sa.tipo), sa.tipo);
     for (const p of [sa.desde, sa.hasta]) for (const k of ['x', 'y', 'z']) assert.strictEqual(typeof p[k], 'number');
@@ -284,4 +284,49 @@ test('mundo pequeño: la ruta da la vuelta a la montaña del centro', () => {
   let pico = -Infinity;
   for (let x = cx - 60; x <= cx + 60; x += 5) for (let z = cz - 60; z <= cz + 60; z += 5) pico = Math.max(pico, E.alturaEn(esc, x, z));
   assert.ok(pico > cumbre, 'montaña en el centro');
+});
+
+// ---------------------------------------------------------------------------
+// Bloque 2: elementos nuevos del mundo pequeño (cada mundo estrena los suyos)
+test('mundo pequeño: plataformas móviles, que caen, trampolín, géiser, tirolina, nado, viento y potenciador', () => {
+  const ESTRENA = { templado: ['trampolin', 'moviles'], otono: ['cae', 'nado'], desierto: ['tirolina', 'nado'], nevado: ['trampolin', 'tirolina'], volcanico: ['geiser', 'moviles'] };
+  const POT = { templado: 'velocidad', otono: 'iman', desierto: 'velocidad', nevado: 'doble_salto', volcanico: 'planeador' };
+  for (const [sem, bioma] of [[61, 'templado'], [62, 'otono'], [63, 'desierto'], [64, 'nevado'], [65, 'volcanico']]) {
+    const esc = E.crear({ plantilla: 'plataformas', semilla: sem, mundo: true, dificultad: 0.6, bioma });
+    const j = esc.juego, msg = `semilla ${sem}, ${bioma}`;
+    assert.ok(j.jugable, msg + ': ' + j.problemas.join(', '));
+    const hay = k => k === 'nado' ? esc.elementos.some(e => e.tipo === 'agua' && e.props.nadable) : k === 'cae' ? esc.elementos.some(e => e.props.cae > 0) : k === 'moviles' ? esc.elementos.some(e => e.props.movimiento) : esc.elementos.some(e => e.tipo === k);
+    for (const k of ESTRENA[bioma]) assert.ok(hay(k), msg + ': falta ' + k);
+    // formatos que lee el juego
+    for (const e of esc.elementos) {
+      const p = e.props;
+      if (p.movimiento) { const m = p.movimiento; assert.ok(['vaiven', 'circular'].includes(m.tipo) && m.eje.length === 3 && Math.abs(Math.hypot(...m.eje) - 1) < 0.01 && m.amplitud > 0 && m.periodo > 0 && m.fase >= 0 && m.fase < 1); }
+      if (e.tipo === 'trampolin') assert.ok(p.radio > 0 && p.alto > 0 && p.impulso > E.SALTO.alto);
+      if (e.tipo === 'geiser') assert.ok(p.radio > 0 && p.impulso > E.SALTO.alto && p.activo < p.periodo && p.fase >= 0 && p.fase <= 1);
+      if (e.tipo === 'tirolina') assert.ok(p.alto > 0 && ['x', 'y', 'z'].every(k => typeof p.hasta[k] === 'number'));
+      if (e.tipo === 'viento') assert.ok(p.ancho > 0 && p.largo > 0 && p.alto > 0 && p.fuerza > 0 && Math.abs(Math.hypot(...p.direccion) - 1) < 0.01);
+      if (e.tipo === 'agua') { assert.strictEqual(typeof p.nadable, 'boolean'); if (p.lava) assert.strictEqual(p.nadable, false); }
+    }
+    const pot = esc.elementos.filter(e => e.tipo === 'potenciador');
+    assert.ok(pot.length === 1 && pot[0].props.tipo === POT[bioma] && pot[0].props.duracion > 0);
+    // saltos: las plataformas móviles dicen cuándo saltar; trampolín y géiser, su impulso; la tirolina baja 8–20 %; a nado, orilla baja
+    for (const sa of j.saltos) {
+      assert.ok(E.saltoCabe(sa), `${msg}: ${sa.tipo} ${sa.distancia} m subiendo ${sa.subida} m`);
+      if (sa.tipo === 'moviles') assert.ok(sa.momento >= 0 && sa.momento < sa.periodo);
+      if ((sa.tipo === 'trampolin' || sa.tipo === 'geiser') && sa.subida > 1) assert.ok(sa.impulso >= sa.subida);
+      if (sa.tipo === 'geiser' && sa.impulso) assert.ok(sa.geiser.periodo > sa.geiser.activo);
+      if (sa.tipo === 'tirolina') { const pd = -sa.subida / sa.distancia; assert.ok(pd >= 0.08 && pd <= 0.2, 'pendiente ' + pd); }
+      if (sa.tipo === 'nado') assert.ok(sa.orilla <= 0.6);
+    }
+  }
+});
+
+test('posición de una plataforma móvil (la fórmula del juego)', () => {
+  const esc = E.crear({ plantilla: 'plataformas', semilla: 61, mundo: true, dificultad: 0.6, bioma: 'templado' });
+  const j = esc.juego, sa = j.saltos.find(s => s.tipo === 'moviles' && s.momento != null);
+  const els = esc.elementos.filter(e => e.props.movimiento);
+  // en el momento del salto, el punto de llegada (o de salida) cae dentro de una plataforma movida con la fórmula
+  const pos = (e, t) => { const m = e.props.movimiento, w = 2 * Math.PI * (t / m.periodo + m.fase); return { x: e.x + m.eje[0] * m.amplitud * Math.sin(w), z: e.z + m.eje[2] * m.amplitud * Math.sin(w) }; };
+  const cerca = q => els.some(e => { const c = pos(e, sa.momento); return Math.hypot(c.x - q.x, c.z - q.z) <= e.props.ancho / 2 + 0.05; });
+  assert.ok(cerca(sa.hasta) || cerca(sa.desde));
 });

@@ -69,7 +69,7 @@ Los puntos son de control: la línea real es una curva Catmull-Rom que pasa por 
 | Tipo | Forma | `props` |
 |---|---|---|
 | `caja` | punto | `ancho, alto, fondo, color` |
-| `plataforma` | punto | `ancho, fondo, grosor, color, borde` (color de la cara de arriba). Opcionales: `estilo` (`islote`, `piedra`, `madera`; sin él, caja de colores), `piedra` (foto de roca de los islotes y piedras), `suelo` (islote: id de material de la capa de arriba, p. ej. 2 hierba seca, 5 arena, 6 nieve, 11 ceniza; sin él, césped), `textura` |
+| `plataforma` | punto | `ancho, fondo, grosor, color, borde` (color de la cara de arriba). Opcionales: `movimiento` y `cae` (ver «Plataformas que se mueven o caen»), `estilo` (`islote`, `piedra`, `madera`; sin él, caja de colores), `piedra` (foto de roca de los islotes y piedras), `suelo` (islote: id de material de la capa de arriba, p. ej. 2 hierba seca, 5 arena, 6 nieve, 11 ceniza; sin él, césped), `textura` |
 | `rampa` | punto | `ancho, alto, largo, color` (sube hacia +z) |
 | `cilindro`, `esfera` | punto | `radio, (alto), color` |
 | `muro` | punto | `largo, alto, grosor, color` (a lo largo de x) |
@@ -78,10 +78,16 @@ Los puntos son de control: la línea real es una curva Catmull-Rom que pasa por 
 | `bosque` | área | `radio, especie` (o `mixto`: mezcla según el bioma), `densidad` (árboles cada 1000 m²), `tamano` (× la altura de los árboles con modelo), `altoMin, altoMax` (árboles sencillos), `rocas, semilla`, `holgura` (m libres de más junto a los caminos) |
 | `rocas` | área | `radio, cantidad, tamMin, tamMax, color, semilla` |
 | `lago` | área | `radio, nivel` (altura del agua sobre el suelo del centro), `color`, `forma` (semilla de la orilla irregular; `Escenario.excavarLago` hace el vaso), `lava` (opcional: `true` = lava) |
-| `agua` | punto | Lámina rectangular a la altura del elemento: `ancho` (de lado), `largo` (a lo largo de su Z local, `rotY`), `color`, `corriente` (0 = quieta), `lava` (opcional: `true` = lava; para el juego, igual que el agua: caer es caer) |
+| `agua` | punto | Lámina rectangular a la altura del elemento: `ancho` (de lado), `largo` (a lo largo de su Z local, `rotY`), `color`, `corriente` (0 = quieta; arrastra), `lava` (opcional: `true` = lava; para el juego, igual que el agua: caer es caer), `nadable` (opcional: `true` = se cruza nadando; la lava nunca; en el mundo pequeño siempre viene) |
 | `puente` | punto | `modelo` (`romano`, `torreon`, `madera`, `riotinto`, `muelle`), `largo` y `ancho` (m; 0 = los del modelo), `camino` (id del camino que cruza). Cruza a lo largo de su X local (`rotY`); `Escenario.puentesDeCamino` da los tramos del camino que van por él. |
 | `casa` | punto | Casa de sólido exacto: `ancho` (X local), `fondo` (Z local), `alto` (del suelo al alero o a la azotea), `tejado` (`plano`: azotea; `dos_aguas`: cumbrera a lo largo del ancho, `altoTejado` m sobre el alero), `pared` y `cubierta` (fotos de la biblioteca, p. ej. `piedra/t07`, `tejados/t01`). Las paredes bajan 0,5 m bajo el suelo. Lo que se dibuja de más (cornisa, contraventanas, macetas) sobresale menos de 0,3 m y queda por debajo de la azotea. En el mundo pequeño llevan `huella` (solar reservado: el pueblo no pone casas, calles ni árboles), igual que la salida. |
 | `cascada` | punto | Lámina de agua vertical de `ancho` × `alto` (de la base del elemento hacia arriba) que cae hacia su +Z local; `color`, `lava` (opcional). Solo se ve: para el juego, el agua es la poza (`lago`) de su pie. |
+| `trampolin` | punto | Sólido elíptico de `radio` (o `ancho` × `fondo`), de la base (`alturaEn + y`) a la base + `alto`. Al pisarlo lanza hasta `impulso` m. `forma`: `seta` o `tronco` (solo el dibujo). |
+| `geiser` | punto | Chorro de `radio` m que lanza hasta `impulso` m mientras está encendido: **encendido si `((t / periodo + fase) mod 1) · periodo < activo`**, con `t` en segundos desde el inicio de la partida. `agua`: de agua (si no, vapor y lava). |
+| `zona_deslizar` | punto | Rectángulo girado `rotY` (`ancho` en X local, `largo` en Z local) o círculo (`radio` > 0) donde se resbala; `superficie`: `hielo`, `arena`, `barro` o `hierba`. No se dibuja (el suelo ya tiene su material). |
+| `tirolina` | punto | Poste de `alto` m en el elemento; el cable va de lo alto del poste (`alturaEn + y + alto`) a `hasta: { x, y, z }` (mundo), siempre bajando (8–20 %). |
+| `viento` | punto | Caja girada `rotY` (`ancho` × `largo`) o cilindro (`radio` > 0), de la base (`alturaEn + y`) a la base + `alto`; empuja en `direccion` (unitaria) con `fuerza` m/s². |
+| `potenciador` | punto | `tipo` (`doble_salto`: pluma, `velocidad`: botas, `iman`: brújula, `planeador`: cometa) y `duracion` (s). Flota a `y` m. |
 | `gema` | punto | `orden, color, tam`. Coleccionable de los desvíos del mundo pequeño (a `y` m sobre el suelo, como la moneda). |
 | `inicio` | punto | `color`. Salida del jugador, mirando a `rotY`. |
 | `meta` | punto | `ancho, alto`. Arco de meta. |
@@ -95,6 +101,17 @@ Los puntos son de control: la línea real es una curva Catmull-Rom que pasa por 
 | `pueblo` | área | `radio, nivel, notas, cfg` — `cfg` es **la configuración del Creador de Pueblos** (la misma que `town.cfg` del Creador de Mundos: `style, terrainType, seed, size, houseDensity, …, rotation, exits, edits`). `cfg.exits[].angle` son las salidas (grados locales, `atan2(z, x)`); `Escenario.puntoSalidaPueblo(el, angulo)` da el punto del borde donde enlaza el camino. |
 | `zona` | área | `radio, subtipo` (caza, elite, jefe, pvp, segura, arena), `nivelMin, nivelMax, semilla, enemigos: [{ modelo, cantidad, alto }]` |
 | `mazmorra` | punto | `nivel, dungeon` — `dungeon` es la configuración del Creador de Mazmorras. |
+
+### Plataformas que se mueven o caen
+`props.movimiento = { tipo, eje, amplitud, periodo, fase }`: la posición del elemento (`x, y, z`) es el centro del
+movimiento. En el instante `t` (s), con `w = 2π · (t / periodo + fase)`:
+- `vaiven`: centro + `eje` · `amplitud` · sen(w) (`eje` = `[dx, dy, dz]` unitario, en el mundo; `[0, 1, 0]` = ascensor).
+- `circular`: centro + (`amplitud` · cos(w), 0, `amplitud` · sen(w)) (círculo horizontal).
+
+`props.cae = s`: al pisarla cae a los `s` segundos y vuelve a su sitio a los 4 s.
+
+El reloj `t` de los dibujos (plataformas, géiseres) es la opción `tiempo()` de la escena 3D (`new Escena3D({ …, tiempo: () => segundos })`;
+el juego da el suyo) o, si no, los segundos desde que se abrió la escena.
 
 ### Modelos (`props.modelo`)
 - `rpg:<ruta>`: archivo del Creador RPG, relativo a `enlaces.rpgBase` (p. ej. `rpg:glb/cabanas/cabana_5_redonda.glb`).
@@ -177,9 +194,21 @@ en el último punto de `ruta`.
   "saltos": [{ "tipo": "gema", "desde": { … }, "hasta": { … }, "distancia": 3.06, "subida": 0.01 }, …] }
 ```
 
+**Saltos del mundo pequeño con elementos** (campos de más en cada salto):
+- `moviles` (plataformas de vaivén): `momento` y `periodo` (s): el salto se mide en el instante en que las dos piezas
+  están más cerca (`t mod periodo = momento`, con el reloj de la partida). En un tramo todas tienen el mismo periodo.
+- `trampolin` / `geiser`: primero se sube al lanzador (distancia 0) y después se salta a lo alto del muro con `impulso`
+  (m); el del géiser lleva además `geiser: { periodo, activo, fase }`.
+- `tirolina`: `desde` es lo alto del poste y `hasta` el final del cable; `distancia` horizontal, `subida` negativa.
+- `nado`: de una orilla a otra nadando; `orilla` = altura de la orilla de salida sobre el agua (≤ 0,6 m).
+
+Se comprueban con `Escenario.saltoCabe`: con impulso, la envolvente con `alto = impulso`
+(`largo · (1 − perdida · max(0, subida) / impulso)`); la tirolina, si baja con pendiente de 8–20 %; el nado, si `orilla ≤ 0,6`.
+
 **`tramos`**: los trozos del recorrido, en orden: `{ tipo, s0, s1, h0, h1 }` (de `s0` a `s1` m de la ruta; altura del suelo
-al entrar y al salir). `tipo`: `llano`, `rampa`, `escalones`, `grieta`, `abismo`, `pilares`, `rio`, `poza`, `muro` o `tejados` (mundo pequeño: calle
-con casas de azotea y, al fondo, un muro de roca a la altura `h1`).
+al entrar y al salir). `tipo`: `llano`, `rampa`, `escalones`, `grieta`, `abismo`, `pilares`, `rio`, `poza`, `muro` o, en el mundo pequeño, `tejados`
+(calle con casas de azotea y, al fondo, un muro de roca a la altura `h1`), `moviles`, `trampolin`, `geiser` (lanzador al pie
+de un muro que no se sube saltando), `tirolina` (tajo largo, la ruta baja) y `nado` (remanso entre paredes).
 Por ejemplo `{ "tipo": "poza", "s0": 66.54, "s1": 104.27, "h0": 22.95, "h1": 22.95 }`. (Ejemplos de la semilla 7, nevado, dificultad 0,5.)
 
 **Envolvente del salto** (`Escenario.SALTO`): `largo` 5 m en horizontal, `alto` 2,4 m de subida y `perdida` 0,35. Un salto

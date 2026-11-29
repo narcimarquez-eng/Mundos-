@@ -270,8 +270,20 @@ function plataformaNatural(el) {
   }
   return g;
 }
+// Plataforma que se mueve (props.movimiento): el dibujo se desplaza cada fotograma con la misma fórmula que el juego
+function conMovimiento(el, g) {
+  const mv = el.props.movimiento; if (!mv) return g;
+  const fuera = new THREE.Group(); fuera.add(g);
+  const a = (el.rotY || 0) * DEG, c = Math.cos(a), sn = Math.sin(a);
+  fuera.userData.animar = t => {
+    const w = 2 * Math.PI * (t / mv.periodo + (mv.fase || 0));
+    const o = mv.tipo === 'circular' ? [mv.amplitud * Math.cos(w), 0, mv.amplitud * Math.sin(w)] : (mv.eje || [1, 0, 0]).map(v => v * mv.amplitud * Math.sin(w));
+    g.position.set(o[0] * c - o[2] * sn, o[1], o[0] * sn + o[2] * c); // del mundo a los ejes del elemento (girado rotY)
+  };
+  return fuera;
+}
 registrarDibujo('plataforma', (el) => {
-  if (el.props.estilo && el.props.estilo !== 'color') return plataformaNatural(el);
+  if (el.props.estilo && el.props.estilo !== 'color') return conMovimiento(el, plataformaNatural(el));
   const p = el.props, g = new THREE.Group();
   const cuerpo = malla(geoForma(new THREE.BoxGeometry(p.ancho, p.grosor * 0.8, p.fondo), p), matForma(p)); cuerpo.position.y = p.grosor * 0.4;
   const tapa = malla(new THREE.BoxGeometry(p.ancho + 0.1, p.grosor * 0.2, p.fondo + 0.1), mat(p.borde)); tapa.position.y = p.grosor * 0.9;
@@ -626,6 +638,124 @@ registrarDibujo('cascada', (el, ctx) => {
   g.userData.sinEscala = true;
   return g;
 });
+// ----- Elementos del juego de plataformas, con la estética del decorado -----
+// Trampolín: seta grande (sombrero de color tierra con motas claras) o tronco elástico (corteza y testa)
+registrarDibujo('trampolin', (el) => {
+  const p = el.props, g = new THREE.Group(), r = p.radio || 1.4, h = p.alto || 0.6;
+  if (p.forma === 'tronco') {
+    const lado = malla(uvEnMetros(new THREE.CylinderGeometry(r, r * 1.05, h, 20, 1, true).translate(0, h / 2, 0), 1), matFoto('madera/t08', '#ffffff'));
+    const tapa = malla(new THREE.CircleGeometry(r, 20).rotateX(-Math.PI / 2).translate(0, h, 0), matFoto('madera/t02', '#ffffff'));
+    g.add(lado, tapa);
+  } else {
+    const pie = malla(new THREE.CylinderGeometry(r * 0.32, r * 0.42, h * 0.9, 12).translate(0, h * 0.45, 0), new THREE.MeshStandardMaterial({ color: '#d9cdb4', roughness: 0.9 }));
+    const som = malla(new THREE.SphereGeometry(r, 24, 10, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.32, 1).translate(0, h * 0.75, 0), new THREE.MeshStandardMaterial({ color: '#8a4a2c', roughness: 0.75 }));
+    g.add(pie, som);
+    const mota = new THREE.MeshStandardMaterial({ color: '#e8dcc4', roughness: 0.9 }), hh = E.hashTexto(el.id);
+    for (let k = 0; k < 7; k++) {
+      const a = (k / 7) * Math.PI * 2 + (hh % 10) * 0.3, rr = r * (0.35 + ((hh >> k) & 3) * 0.15);
+      const m = malla(new THREE.SphereGeometry(r * 0.08, 6, 4).scale(1, 0.4, 1), mota);
+      m.position.set(Math.cos(a) * rr, h * 0.75 + 0.32 * r * Math.sqrt(Math.max(0, 1 - (rr / r) ** 2)), Math.sin(a) * rr); g.add(m);
+    }
+  }
+  return g;
+});
+// Géiser: corro de piedras con agua caliente (o lava y vapor) y un chorro que sale mientras está encendido, con la misma
+// fórmula que el juego: encendido si ((t / periodo + fase) mod 1) · periodo < activo
+registrarDibujo('geiser', (el, ctx) => {
+  const p = el.props, g = new THREE.Group(), r = p.radio || 1.4;
+  const pied = materialRoca('oscura');
+  for (let k = 0; k < 9; k++) { const a = k / 9 * Math.PI * 2, m = malla(geoRocaForma('canto', k % 3), pied); m.scale.setScalar(r * 0.35); m.position.set(Math.cos(a) * r * 1.05, 0.05, Math.sin(a) * r * 1.05); g.add(m); }
+  const charco = new THREE.Mesh(new THREE.CircleGeometry(r, 20).rotateX(-Math.PI / 2).translate(0, 0.08, 0),
+    p.agua === false ? new THREE.MeshStandardMaterial({ color: '#2a0d05', emissive: '#ff5a1f', emissiveIntensity: 1.2, roughness: 0.6 }) : new THREE.MeshStandardMaterial({ color: '#7fb8c0', roughness: 0.1, transparent: true, opacity: 0.8 }));
+  g.add(charco);
+  const chorro = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.45, r * 0.8, 1, 16, 1, true).translate(0, 0.5, 0),
+    new THREE.MeshStandardMaterial({ color: p.agua === false ? '#d8d0c8' : '#eef6f8', transparent: true, opacity: 0.55, roughness: 0.8, depthWrite: false, side: THREE.DoubleSide }));
+  g.add(chorro);
+  g.userData.animar = t => {
+    const per = p.periodo || 4, fase = ((t / per + (p.fase || 0)) % 1 + 1) % 1, on = fase * per < (p.activo || 2);
+    const alto = on ? (p.impulso || 6) * (0.85 + 0.15 * Math.sin(t * 9)) : 0.4 + 0.2 * Math.sin(t * 3);
+    chorro.scale.set(1, Math.max(0.05, alto), 1); chorro.material.opacity = on ? 0.6 : 0.25;
+  };
+  g.userData.animar(0);
+  return g;
+});
+// Tirolina: dos postes de madera con travesaño y el cable de lo alto del primero a props.hasta (en coordenadas del mundo)
+registrarDibujo('tirolina', (el, ctx) => {
+  const p = el.props, g = new THREE.Group(), madera = matFoto('madera/t08', '#ffffff'), H = p.alto || 4;
+  const a = (el.rotY || 0) * DEG, c = Math.cos(a), sn = Math.sin(a);
+  const base0 = ctx.baseY + (el.y || 0);
+  const local = (x, y, z) => { const dx = x - el.x, dz = z - el.z; return new THREE.Vector3(dx * c - dz * sn, y - base0, dx * sn + dz * c); };
+  const poste = (pos, alto) => {
+    const m = malla(uvEnMetros(new THREE.CylinderGeometry(0.16, 0.2, alto + 0.6, 8).translate(0, (alto - 0.6) / 2, 0), 1), madera); m.position.copy(pos); g.add(m);
+    const tr = malla(new THREE.BoxGeometry(1.2, 0.18, 0.18), madera); tr.position.set(pos.x, pos.y + alto - 0.2, pos.z); g.add(tr);
+  };
+  const ini = new THREE.Vector3(0, H, 0), fin = local(p.hasta.x, p.hasta.y, p.hasta.z);
+  poste(new THREE.Vector3(0, 0, 0), H);
+  const sueloFin = E.alturaEn(ctx.esc, p.hasta.x, p.hasta.z) - base0;
+  poste(new THREE.Vector3(fin.x, sueloFin, fin.z), fin.y - sueloFin + 0.3);
+  const curva = new THREE.QuadraticBezierCurve3(ini, ini.clone().lerp(fin, 0.5).add(new THREE.Vector3(0, -0.4, 0)), fin);
+  g.add(malla(new THREE.TubeGeometry(curva, 40, 0.03, 5), new THREE.MeshStandardMaterial({ color: '#3a3a3a', metalness: 0.6, roughness: 0.4 })));
+  const polea = malla(new THREE.TorusGeometry(0.18, 0.05, 6, 12), new THREE.MeshStandardMaterial({ color: '#6a5a4a', metalness: 0.5, roughness: 0.5 }));
+  polea.position.copy(ini).add(new THREE.Vector3(0, -0.1, 0)); g.add(polea);
+  g.userData.sinEscala = true;
+  return g;
+});
+// Viento: motas (polvo, arena o nieve) que viajan en su dirección dentro de su volumen
+registrarDibujo('viento', (el, ctx) => {
+  const p = el.props, g = new THREE.Group(), n = 70, pos = new Float32Array(n * 3), semillas = [];
+  const a = (el.rotY || 0) * DEG, c = Math.cos(a), sn = Math.sin(a), d = p.direccion || [0, 1, 0];
+  const dl = [d[0] * c - d[2] * sn, d[1], d[0] * sn + d[2] * c]; // dirección en los ejes del elemento
+  for (let k = 0; k < n; k++) semillas.push([Math.random() - 0.5, Math.random(), Math.random() - 0.5, Math.random()]);
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const nieve = ctx.esc.terreno.bioma === 'nevado';
+  const pts = new THREE.Points(geo, new THREE.PointsMaterial({ color: nieve ? '#ffffff' : '#d8c8a8', size: nieve ? 0.18 : 0.12, transparent: true, opacity: 0.7, depthWrite: false }));
+  pts.frustumCulled = false; g.add(pts);
+  const W = p.radio ? p.radio * 2 : p.ancho, Lr = p.radio ? p.radio * 2 : p.largo, Hh = p.alto;
+  g.userData.animar = t => {
+    for (let k = 0; k < n; k++) {
+      const s = semillas[k], f = ((t * (0.15 + s[3] * 0.1) * Math.sqrt(p.fuerza || 4) + s[3]) % 1);
+      pos[k * 3] = s[0] * W + dl[0] * (f - 0.5) * W; pos[k * 3 + 1] = (dl[1] ? f : s[1]) * Hh; pos[k * 3 + 2] = s[2] * Lr + dl[2] * (f - 0.5) * Lr;
+    }
+    geo.attributes.position.needsUpdate = true;
+  };
+  g.userData.animar(0);
+  g.userData.sinEscala = true;
+  return g;
+});
+// Potenciador: un objeto con la estética del decorado que flota y gira: pluma (doble salto), botas de cuero
+// (velocidad), brújula de latón (imán) o cometa de tela (planeador)
+registrarDibujo('potenciador', (el) => {
+  const p = el.props, g = new THREE.Group(), o = new THREE.Group();
+  const cuero = new THREE.MeshStandardMaterial({ color: '#6b4226', roughness: 0.7 }), laton = new THREE.MeshStandardMaterial({ color: '#b08d3c', metalness: 0.8, roughness: 0.35 });
+  if (p.tipo === 'doble_salto') {
+    const pluma = malla(new THREE.SphereGeometry(0.5, 12, 8).scale(0.25, 1, 0.05), new THREE.MeshStandardMaterial({ color: '#efeae0', roughness: 0.8, side: THREE.DoubleSide }));
+    const canon = malla(new THREE.CylinderGeometry(0.02, 0.02, 1.1, 5), new THREE.MeshStandardMaterial({ color: '#cfc4b0' }));
+    pluma.rotation.z = 0.4; canon.rotation.z = 0.4; o.add(pluma, canon);
+  } else if (p.tipo === 'velocidad') {
+    for (const x of [-0.18, 0.18]) {
+      const caña = malla(new THREE.BoxGeometry(0.22, 0.45, 0.24), cuero); caña.position.set(x, 0.22, -0.06);
+      const pie = malla(new THREE.BoxGeometry(0.22, 0.14, 0.44), cuero); pie.position.set(x, 0.02, 0.04);
+      o.add(caña, pie);
+    }
+  } else if (p.tipo === 'iman') {
+    const caja = malla(new THREE.CylinderGeometry(0.35, 0.35, 0.1, 24), laton); caja.rotation.x = Math.PI / 2; o.add(caja);
+    const esfera = malla(new THREE.CircleGeometry(0.3, 24), new THREE.MeshStandardMaterial({ color: '#efe6d0', roughness: 0.6 })); esfera.position.z = 0.051; o.add(esfera);
+    const aguja = malla(new THREE.ConeGeometry(0.04, 0.5, 4), new THREE.MeshStandardMaterial({ color: '#8a2a1a' })); aguja.position.z = 0.06; o.add(aguja);
+  } else { // planeador: cometa de tela con cruz de madera
+    const tela = new THREE.BufferGeometry();
+    tela.setAttribute('position', new THREE.Float32BufferAttribute([0, 0.6, 0, -0.4, 0, 0, 0, -0.7, 0, 0, 0.6, 0, 0, -0.7, 0, 0.4, 0, 0], 3)); tela.computeVertexNormals();
+    o.add(malla(tela, new THREE.MeshStandardMaterial({ color: '#b5653a', roughness: 0.9, side: THREE.DoubleSide })));
+    const vara = new THREE.MeshStandardMaterial({ color: '#8a6a44' });
+    const v1 = malla(new THREE.CylinderGeometry(0.015, 0.015, 1.3, 4), vara); v1.position.y = -0.05; o.add(v1);
+    const v2 = malla(new THREE.CylinderGeometry(0.015, 0.015, 0.8, 4), vara); v2.rotation.z = Math.PI / 2; o.add(v2);
+  }
+  o.userData.girar = true; o.position.y = 0.2;
+  const brillo = new THREE.Mesh(new THREE.SphereGeometry(0.75, 16, 10), new THREE.MeshBasicMaterial({ color: '#fff1c4', transparent: true, opacity: 0.12, depthWrite: false }));
+  g.add(o, brillo);
+  return g;
+});
+// Zona resbaladiza y casas: la zona solo es un dato para el juego (el suelo ya tiene su material); no se dibuja
+registrarDibujo('zona_deslizar', () => new THREE.Group());
 registrarDibujo('luz', (el, ctx) => {
   const g = new THREE.Group(), p = el.props;
   const bombilla = new THREE.Mesh(new THREE.SphereGeometry(0.3, 12, 8), new THREE.MeshBasicMaterial({ color: p.color }));
@@ -1386,6 +1516,7 @@ export class Escena3D {
       vegetacion: this.vegetacion, realistas: this.o.arbolesRealistas !== false,
       materialAgua: opts => self.crearMaterialAgua(opts),
       materialLava: opts => materialLava(Object.assign({ tiempo: self.tiempoAgua }, opts)),
+      tiempo: () => self.tiempoJuego(),
       alCambiar: () => self.o.alCambiar && self.o.alCambiar()
     };
   }
@@ -1551,7 +1682,12 @@ export class Escena3D {
     if (uT && uT.uTiempo) { uT.uTiempo.value = this.reloj; uT.uSombraNubes.value = this._sombraNubes(); }
     if (this.cielo.material.uniforms.time) this.cielo.material.uniforms.time.value = this.reloj;
     for (const m of this.mezcladores) m.update(dt);
-    this.gElementos.traverse(o => { if (o.userData.girar) o.rotation.y += dt * 2; });
+    const tj = this.tiempoJuego();
+    this.gElementos.traverse(o => { if (o.userData.girar) o.rotation.y += dt * 2; if (o.userData.animar) o.userData.animar(tj, dt); });
+  }
+  // Reloj de lo que se anima con el tiempo (plataformas móviles, géiseres): opción tiempo() de la escena (el juego da el
+  // suyo, en segundos desde el inicio de la partida) o, si no, los segundos desde que se abrió la escena
+  tiempoJuego() { return this.o.tiempo ? this.o.tiempo() : this.tiempoAgua.value;
   }
 
   // --- Consultas ---
