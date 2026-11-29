@@ -32,6 +32,7 @@ function crearEscena() {
   if (escena) { scene.clear(); }
   escena = new Escena3D({
     scene, renderer, editor: false, calidad: prefs.calidad, arbolesRealistas: prefs.realistas, texturasSuelo: prefs.texturasSuelo, pueblosReales: prefs.pueblosReales,
+    detalleTerreno: new URLSearchParams(location.search).get('detalle') || 'completo', // ?detalle=adaptativo: terreno por trozos con detalle según la distancia
     alAviso: t => setTimeout(() => aviso(t), 0), etiquetas: prefs.etiquetas, mostrarAreas: prefs.areas,
     cargarModeloLocal: id => A.cargarModelo(id),
     alCargar: n => { $('carga').hidden = !n; $('carga').textContent = '⏳ Cargando ' + n + ' modelo' + (n === 1 ? '' : 's') + '…'; }

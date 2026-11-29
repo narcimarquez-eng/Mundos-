@@ -110,7 +110,8 @@ movimiento. En el instante `t` (s), con `w = 2π · (t / periodo + fase)`:
 
 `props.cae = s`: al pisarla cae a los `s` segundos y vuelve a su sitio a los 4 s.
 
-El reloj `t` de los dibujos (plataformas, géiseres) es la opción `tiempo()` de la escena 3D (`new Escena3D({ …, tiempo: () => segundos })`;
+Opciones de la escena 3D que tocan a esto: `detalleTerreno` (`'completo'` por defecto o `'adaptativo'`: terreno por trozos con
+detalle según la distancia a la cámara; ver el README). El reloj `t` de los dibujos (plataformas, géiseres) es la opción `tiempo()` de la escena 3D (`new Escena3D({ …, tiempo: () => segundos })`;
 el juego da el suyo) o, si no, los segundos desde que se abrió la escena.
 
 ### Modelos (`props.modelo`)

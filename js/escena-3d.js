@@ -1262,6 +1262,10 @@ export class Escena3D {
     this.terreno.receiveShadow = true; this.terreno.castShadow = this.o.calidad === 'alta';
     this.terreno.name = 'terreno';
     this.gTerreno.add(this.terreno);
+    // detalle adaptativo (opción detalleTerreno: 'adaptativo'): la malla completa queda como fuente de datos, sin
+    // dibujarse, y se dibujan trozos con el detalle según la distancia a la cámara (ver _trozosTerreno)
+    this.adaptativo = this.o.detalleTerreno === 'adaptativo' && !this.o.editor;
+    this.terreno.visible = !this.adaptativo;
     // Falda en los bordes para que el terreno parezca un bloque
     this.falda = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ color: '#5b4a3a', roughness: 1, side: THREE.DoubleSide }));
     this.falda.visible = t.bordes !== 'infinito' || this.o.editor;
@@ -1309,6 +1313,73 @@ export class Escena3D {
       this.terreno.geometry.computeVertexNormals();
       this.terreno.geometry.computeBoundingSphere(); this.terreno.geometry.computeBoundingBox();
       this._actualizarFalda();
+    }
+    if (this.adaptativo) this._trozosTerreno();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Terreno con detalle adaptativo (para el móvil): trozos de TROZO × TROZO celdas, cada uno con 4 niveles de detalle
+  // (un punto de cada 1, 2, 4 y 8) hechos de antemano, y con faldones verticales en los bordes que tapan las grietas
+  // entre trozos de distinto detalle. Las alturas, normales y colores salen de la malla completa (oculta), así que
+  // Escenario.alturaEn y las texturas no cambian. El nivel se elige con la distancia de la cámara al trozo (_detalleCerca).
+  _trozosTerreno() {
+    const t = this.esc.terreno, r = t.res, TROZO = 64, NIVELES = [1, 2, 4, 8];
+    if (this.gTrozos) { this.gTerreno.remove(this.gTrozos); this.gTrozos.traverse(o => o.geometry && o.geometry.dispose()); }
+    this.gTrozos = new THREE.Group(); this.gTrozos.name = 'terreno-trozos'; this.gTerreno.add(this.gTrozos);
+    this.trozos = [];
+    const src = this.terreno.geometry.attributes, P = src.position.array, Nn = src.normal.array, Cc = src.color.array, U = src.uv.array;
+    const n = Math.ceil((r - 1) / TROZO), paso = E.paso(this.esc);
+    for (let tj = 0; tj < n; tj++) for (let ti = 0; ti < n; ti++) {
+      const i0 = ti * TROZO, j0 = tj * TROZO, i1 = Math.min(r - 1, i0 + TROZO), j1 = Math.min(r - 1, j0 + TROZO);
+      const tr = { niveles: [], cx: 0, cz: 0, cy: 0, nivel: -1 };
+      for (const st of NIVELES) {
+        const pos = [], nor = [], col = [], uv = [], idx = [];
+        const cols = [], filas = [];
+        for (let i = i0; i <= i1; i += st) cols.push(i); if (cols[cols.length - 1] !== i1) cols.push(i1);
+        for (let j = j0; j <= j1; j += st) filas.push(j); if (filas[filas.length - 1] !== j1) filas.push(j1);
+        const W = cols.length, Hn = filas.length;
+        const vert = (k, bajar) => { pos.push(P[k * 3], P[k * 3 + 1] - (bajar || 0), P[k * 3 + 2]); nor.push(Nn[k * 3], Nn[k * 3 + 1], Nn[k * 3 + 2]); col.push(Cc[k * 3], Cc[k * 3 + 1], Cc[k * 3 + 2]); uv.push(U[k * 2], U[k * 2 + 1]); return pos.length / 3 - 1; };
+        for (const j of filas) for (const i of cols) vert(j * r + i);
+        for (let b = 0; b < Hn - 1; b++) for (let a = 0; a < W - 1; a++) {
+          const v0 = b * W + a, v1 = v0 + 1, v2 = v0 + W, v3 = v2 + 1;
+          idx.push(v0, v2, v1, v1, v2, v3);
+        }
+        // faldones: en cada borde, una tira que baja (más honda cuanto menos detalle)
+        const hondo = st * paso * 2 + 2;
+        const borde = (lista) => {
+          const arriba = lista.map(k => k), abajo = lista.map(k => vert(k.k, hondo));
+          // (por las dos caras: así se ve desde cualquier lado sin cambiar el material del terreno)
+          for (let q = 0; q < lista.length - 1; q++) idx.push(lista[q].v, abajo[q], lista[q + 1].v, lista[q + 1].v, abajo[q], abajo[q + 1],
+            lista[q].v, lista[q + 1].v, abajo[q], lista[q + 1].v, abajo[q + 1], abajo[q]);
+          return arriba;
+        };
+        const fila = (b) => cols.map((i, a) => ({ v: b * W + a, k: filas[b] * r + i }));
+        const colu = (a) => filas.map((j, b) => ({ v: b * W + a, k: j * r + cols[a] }));
+        borde(fila(0)); borde(fila(Hn - 1).reverse()); borde(colu(0).reverse()); borde(colu(W - 1));
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+        g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+        g.setIndex(idx); g.computeBoundingSphere(); g.computeBoundingBox();
+        const m = new THREE.Mesh(g, this.terreno.material);
+        m.receiveShadow = true; m.castShadow = this.terreno.castShadow; m.visible = false; m.name = 'terreno-trozo';
+        this.gTrozos.add(m); tr.niveles.push(m);
+      }
+      const bb = tr.niveles[0].geometry.boundingBox;
+      tr.cx = (bb.min.x + bb.max.x) / 2; tr.cz = (bb.min.z + bb.max.z) / 2; tr.cy = (bb.min.y + bb.max.y) / 2; tr.radio = Math.hypot(bb.max.x - bb.min.x, bb.max.z - bb.min.z) / 2;
+      this.trozos.push(tr);
+    }
+    this._detalleCerca(null, true);
+  }
+  // Elige el detalle de cada trozo: completo a menos de 90 m de la cámara, la mitad hasta 200 m, un cuarto hasta 400 m y
+  // un octavo más lejos (distancias al borde del trozo)
+  _detalleCerca(camara, forzar) {
+    if (!this.trozos) return;
+    const cp = camara ? camara.position : (this._focoTrozos || new THREE.Vector3());
+    if (camara) this._focoTrozos = cp.clone();
+    for (const tr of this.trozos) {
+      const d = Math.max(0, Math.hypot(cp.x - tr.cx, cp.z - tr.cz, (cp.y - tr.cy) * 0.5) - tr.radio);
+      const nv = d < 90 ? 0 : d < 200 ? 1 : d < 400 ? 2 : 3;
+      if (nv !== tr.nivel || forzar) { tr.niveles.forEach((m, k) => { m.visible = k === nv; }); tr.nivel = nv; }
     }
   }
   _actualizarFalda() {
@@ -1666,7 +1737,7 @@ export class Escena3D {
   }
   actualizar(dt, camara) {
     this.reloj += dt;
-    if (camara) { this.vegetacion.actualizar(camara, dt); this.pradera.actualizar(camara, dt); this._pueblosCerca(camara, dt); }
+    if (camara) { this.vegetacion.actualizar(camara, dt); this.pradera.actualizar(camara, dt); this._pueblosCerca(camara, dt); if (this.adaptativo) this._detalleCerca(camara); }
     this.tiempoAgua.value += dt;
     // el cielo hecho mapa de entorno: reflejo del agua y luz ambiente del cielo para el terreno, las rocas y los árboles
     // (los coches del juego llevan su propio envMap). Se rehace al cambiar la hora (como mucho cada 1,5 s)

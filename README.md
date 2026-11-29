@@ -212,6 +212,9 @@ Un modelo `.glb` con `props.huella: [ancho, fondo]` (m) dentro de un pueblo le r
 
 `Escenario.atravesarPueblo(esc, pueblo, camino)` hace que un camino cruce un pueblo: le pone dos salidas (`cfg.exits`) donde el camino entra y sale de su terreno y desvía el trazado por la plaza. Dentro del terreno del pueblo la cinta del camino no se dibuja (se usan las calles del pueblo).
 
+### Terreno con detalle adaptativo (móvil)
+`new Escena3D({ …, detalleTerreno: 'adaptativo' })` (en el visor, `visor.html?detalle=adaptativo`) dibuja el terreno por trozos de 64 × 64 celdas con cuatro niveles de detalle hechos de antemano (un punto de cada 1, 2, 4 y 8): completo a menos de 90 m de la cámara, la mitad hasta 200 m, un cuarto hasta 400 m y un octavo más lejos, con faldones verticales en los bordes que tapan las grietas entre trozos de distinto detalle. Las alturas, normales, colores y texturas salen de la malla completa, así que `Escenario.alturaEn` y el aspecto de cerca no cambian. Con `'completo'` (por defecto) todo es como siempre. En el nivel de plataformas (513²) visto desde la salida, el terreno pasa de 524 288 a ~171 000 triángulos y la escena entera de ~758 000 a ~304 000 (medido con Playwright, `renderer.info.render.triangles`).
+
 ### Usar una copia en otro sitio (`MUNDOS_BASE`)
 Todas las rutas relativas que se piden desde el navegador (`assets/…`, `glb/…` y los `js/…` del generador de pueblos: cielo, suelos, rocas, agua, texturas, casas, árboles, pueblos) pasan por una base común, `globalThis.MUNDOS_BASE` (por defecto `''`, como siempre). Un juego que tenga una copia de `js/`, `css/`, `assets/` y `glb/` en `vendor/mundos/` solo tiene que poner, antes de cargar nada:
 ```html
