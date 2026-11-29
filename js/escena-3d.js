@@ -548,12 +548,18 @@ registrarDibujo('gema', (el) => {
   m.scale.setScalar(p.tam || 0.8); m.userData.girar = true;
   const g = new THREE.Group(); g.add(m); return g;
 });
-// Casa de sólido exacto (props.ancho × fondo × alto, azotea plana o tejado a dos aguas): paredes y tejado con las fotos
-// de la biblioteca, una puerta y ventanas de madera. Lo que se ve es lo que el juego usa para chocar (esc.juego.solidos).
+// Casa de sólido exacto (props.ancho × fondo × alto, azotea plana o tejado a dos aguas): paredes con la foto del estilo,
+// zócalo de piedra, puerta con dintel, ventanas con contraventanas y alguna maceta, y una cornisa de tejas bajo la azotea.
+// Todo lo que sobresale lo hace menos de 0,3 m y por debajo de la azotea: el sólido (esc.juego.solidos) es la caja.
+const VERDES = ['#3f5a3a', '#2f4f6a', '#6a3b2a', '#4a4a4a', '#7a5a2a'];
 registrarDibujo('casa', (el) => {
-  const p = el.props, g = new THREE.Group(), A = p.ancho, F = p.fondo, H = p.alto;
+  const p = el.props, g = new THREE.Group(), A = p.ancho, F = p.fondo, H = p.alto, h = E.hashTexto(el.id);
   const muros = malla(uvEnMetros(new THREE.BoxGeometry(A, H + 0.5, F).translate(0, (H - 0.5) / 2, 0), 1.6), matFoto(p.pared || 'piedra/t07', '#ffffff'));
   g.add(muros);
+  // zócalo de piedra a media altura de la puerta
+  const zocalo = malla(uvEnMetros(new THREE.BoxGeometry(A + 0.08, Math.min(0.9, H * 0.3) + 0.5, F + 0.08).translate(0, (Math.min(0.9, H * 0.3) - 0.5) / 2, 0), 1.2), matFoto('piedra/t05', '#d8d2c8'));
+  g.add(zocalo);
+  const madera = matFoto('madera/t05', '#ffffff'), piedraClara = matFoto('piedra/t02', '#ffffff');
   if (p.tejado === 'dos_aguas') {
     const t = p.altoTejado || 2, v = 0.35, fz = F / 2 + v;
     const geo = new THREE.BufferGeometry();
@@ -563,17 +569,61 @@ registrarDibujo('casa', (el) => {
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.computeVertexNormals();
     const tej = malla(uvEnMetros(geo, 2.2), matFoto(p.cubierta || 'tejados/t01', '#ffffff', { side: THREE.DoubleSide }));
     tej.position.y = H; g.add(tej);
-  } else { // azotea: losa con cornisa
-    const losa = malla(uvEnMetros(new THREE.BoxGeometry(A + 0.24, 0.22, F + 0.24), 1.5), matFoto('piedra/t02', '#ffffff'));
-    losa.position.y = H - 0.11; g.add(losa);
+  } else {
+    // azotea: losa clara con cornisa y, por debajo, un faldón de tejas de 0,25 m (tejaroz)
+    const losa = malla(uvEnMetros(new THREE.BoxGeometry(A + 0.2, 0.18, F + 0.2), 1.5), piedraClara);
+    losa.position.y = H - 0.09; g.add(losa);
+    const tejaroz = malla(uvEnMetros(new THREE.BoxGeometry(A + 0.5, 0.22, F + 0.5), 1.2), matFoto(p.cubierta || 'tejados/t01', '#ffffff'));
+    tejaroz.position.y = H - 0.38; tejaroz.rotation.x = 0; g.add(tejaroz);
   }
-  if (H >= 2.4) { // puerta en la fachada (+z local) y ventanas de madera
-    const madera = matFoto('madera/t05', '#ffffff');
-    const pu = malla(new THREE.BoxGeometry(1.1, 2.1, 0.12), madera); pu.position.set(-A * 0.18, 1.05, F / 2 + 0.03); g.add(pu);
-    for (let y = 1.4; y + 1.1 < H; y += 2.6) { const x = A * 0.22;
-      const ve = malla(new THREE.BoxGeometry(0.9, 1.0, 0.1), madera); ve.position.set(x, y + 0.5, F / 2 + 0.03); g.add(ve);
+  if (H >= 2.4) {
+    // fachada (+z local): puerta con dintel de piedra; ventanas con contraventanas en las plantas que quepan
+    const pu = malla(uvEnMetros(new THREE.BoxGeometry(1.1, 2.1, 0.12), 1), madera); pu.position.set(-A * 0.2, 1.05, F / 2 + 0.03); g.add(pu);
+    const di = malla(uvEnMetros(new THREE.BoxGeometry(1.5, 0.22, 0.2), 1), piedraClara); di.position.set(-A * 0.2, 2.22, F / 2 + 0.05); g.add(di);
+    const color = VERDES[h % VERDES.length], hoja = new THREE.MeshStandardMaterial({ color, roughness: 0.8 });
+    const vidrio = new THREE.MeshStandardMaterial({ color: '#1d2228', roughness: 0.3, metalness: 0.1 });
+    const barro = new THREE.MeshStandardMaterial({ color: '#8a4a2a', roughness: 0.9 }), verde = new THREE.MeshStandardMaterial({ color: '#3d6a2a', roughness: 0.9 });
+    const flor = new THREE.MeshStandardMaterial({ color: ['#c0392b', '#d35a8a', '#e6e6e6', '#e08a1a'][h % 4], roughness: 0.8 });
+    for (const [cara, sx, ancho] of [[1, 1, A], [-1, 1, A], [1, 0, F]]) {
+      for (let y = 1.3; y + 1.2 < H; y += 2.6) {
+        const xs = cara === 1 && sx === 1 ? [A * 0.22] : [-ancho * 0.2, ancho * 0.2];
+        for (const x of xs) {
+          const grupo = new THREE.Group();
+          const v = malla(new THREE.BoxGeometry(0.8, 1.0, 0.06), vidrio); grupo.add(v);
+          const marco = malla(new THREE.BoxGeometry(1.0, 0.12, 0.18), piedraClara); marco.position.y = -0.56; grupo.add(marco);
+          for (const l of [-1, 1]) { const c = malla(new THREE.BoxGeometry(0.42, 1.04, 0.05), hoja); c.position.set(l * 0.66, 0, 0.04); c.rotation.y = l * 0.35; grupo.add(c); }
+          if (((h >> (Math.round(x * 3) & 7)) & 1) === 1) { // maceta con flores en el alféizar
+            const ma = malla(new THREE.CylinderGeometry(0.16, 0.12, 0.24, 10), barro); ma.position.set(0, -0.38, 0.14); grupo.add(ma);
+            const pl = malla(new THREE.SphereGeometry(0.2, 8, 6), verde); pl.position.set(0, -0.2, 0.14); grupo.add(pl);
+            const fl = malla(new THREE.SphereGeometry(0.09, 6, 4), flor); fl.position.set(0.06, -0.08, 0.2); grupo.add(fl);
+          }
+          if (sx === 1) { grupo.position.set(x, y + 0.5, cara * (F / 2 + 0.03)); if (cara === -1) grupo.rotation.y = Math.PI; }
+          else { grupo.position.set(A / 2 + 0.03, y + 0.5, x); grupo.rotation.y = Math.PI / 2; }
+          g.add(grupo);
+        }
+      }
     }
   }
+  return g;
+});
+// Cascada: lámina de agua vertical (props.ancho × alto, de la base del elemento hacia arriba) que cae hacia su +z local,
+// con el agua que corre hacia abajo y espuma al pie. Con props.lava, de lava.
+registrarDibujo('cascada', (el, ctx) => {
+  const p = el.props, g = new THREE.Group();
+  const geo = new THREE.PlaneGeometry(p.ancho, p.alto, 2, Math.max(2, Math.ceil(p.alto / 2))).translate(0, p.alto / 2, 0);
+  const uvs = geo.attributes.uv, pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) uvs.setXY(i, pos.getX(i) / 4, pos.getY(i) / 4);
+  geo.setAttribute('aProf', new THREE.BufferAttribute(new Float32Array(pos.count).fill(2), 1));
+  const c = new THREE.Color(p.color || '#2c6c7a');
+  const m = new THREE.Mesh(geo, p.lava ? ctx.materialLava({ color: p.color, flujo: [0, 1.5] })
+    : ctx.materialAgua({ colorHondo: '#' + c.clone().multiplyScalar(0.6).getHexString(), colorSomero: '#cfe3e6', hondura: 3, flujo: [0, 3], clave: 'cascada' + c.getHexString() }));
+  m.material.side = THREE.DoubleSide; m.renderOrder = 2;
+  g.add(m);
+  if (!p.lava) { // espuma al pie
+    const esp = new THREE.Mesh(new THREE.CircleGeometry(p.ancho * 0.8, 20).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#f2f6f7', transparent: true, opacity: 0.55, roughness: 0.9, depthWrite: false }));
+    esp.position.set(0, 0.6, p.ancho * 0.4); g.add(esp);
+  }
+  g.userData.sinEscala = true;
   return g;
 });
 registrarDibujo('luz', (el, ctx) => {
