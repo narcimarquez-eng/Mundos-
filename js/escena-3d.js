@@ -39,6 +39,22 @@ function pintarGeo(geo, color, variacion, semilla) {
 function unir(geos) { const g = mergeGeometries(geos, false); g.computeVertexNormals(); return g; }
 function mover(geo, x, y, z) { geo.translate(x, y, z); return geo; }
 
+// Columna de cactus de radio r y alto h centrada en el origen: perfil torneado con 12 costillas y punta en cúpula
+// (si redonda; si no, abierta por los dos lados, para los codos de los brazos)
+function columnaCactus(r, h, redonda = true) {
+  const perfil = [], cupula = redonda ? r : 0, recto = h - cupula;
+  if (redonda) perfil.push(new THREE.Vector2(0.001, -h / 2));
+  for (let k = 0; k <= 6; k++) perfil.push(new THREE.Vector2(r * (1.04 - 0.04 * k / 6), -h / 2 + recto * k / 6));
+  if (redonda) for (let k = 1; k <= 5; k++) { const a = k / 5 * Math.PI / 2; perfil.push(new THREE.Vector2(Math.max(0.001, r * Math.cos(a)), h / 2 - cupula + cupula * Math.sin(a))); }
+  const g = new THREE.LatheGeometry(perfil, 24);
+  const P = g.attributes.position;
+  for (let k = 0; k < P.count; k++) {
+    const x = P.getX(k), z = P.getZ(k), f = 1 + 0.09 * Math.cos(Math.atan2(z, x) * 12);
+    P.setX(k, x * f); P.setZ(k, z * f);
+  }
+  return g;
+}
+
 // Árboles a 10 m de alto (se escalan): una geometría por especie con tronco y copa en colores
 const GEO_ARBOL = {};
 function geoArbol(especie) {
@@ -75,13 +91,16 @@ function geoArbol(especie) {
       partes.push(pintarGeo(mover(new THREE.CylinderGeometry(0.2, 0.45, 7, 5), 0, 3.5, 0), '#5a4636', 0.1));
       for (let r = 0; r < 4; r++) { const b = new THREE.CylinderGeometry(0.06, 0.14, 3, 4); b.rotateZ(0.9); b.translate(1.1, 5 + r * 0.6, 0); b.rotateY(r * 1.7); partes.push(pintarGeo(b, '#5a4636', 0.1)); }
       break;
-    case 'cactus':
-      partes.push(pintarGeo(mover(new THREE.CylinderGeometry(0.55, 0.6, 6, 8), 0, 3, 0), '#4f8a43', 0.12));
-      partes.push(pintarGeo(mover(new THREE.CylinderGeometry(0.35, 0.35, 2.2, 7), 1.1, 3.6, 0), '#4f8a43', 0.12));
-      partes.push(pintarGeo(mover(new THREE.CylinderGeometry(0.35, 0.35, 1.0, 7).rotateZ(Math.PI / 2), 0.6, 2.6, 0), '#4f8a43', 0.12));
-      partes.push(pintarGeo(mover(new THREE.CylinderGeometry(0.3, 0.3, 1.8, 7), -1.0, 4.2, 0), '#4f8a43', 0.12));
-      partes.push(pintarGeo(mover(new THREE.CylinderGeometry(0.3, 0.3, 0.9, 7).rotateZ(Math.PI / 2), -0.5, 3.4, 0), '#4f8a43', 0.12));
+    case 'cactus': { // saguaro: tronco con costillas, punta redondeada y brazos en codo que suben
+      const verde = '#6f9a58';
+      partes.push(pintarGeo(mover(columnaCactus(0.55, 7.2), 0, 3.6, 0), verde, 0.1, 3));
+      for (const [lado, yB, largo, alto] of [[1, 2.8, 1.0, 2.6], [-1, 3.8, 0.8, 2.0]]) {
+        const codo = columnaCactus(0.3, largo + 0.3, false).rotateZ(-lado * Math.PI / 2);
+        partes.push(pintarGeo(mover(codo, lado * (0.4 + largo / 2), yB, 0), verde, 0.1, 4));
+        partes.push(pintarGeo(mover(columnaCactus(0.32, alto), lado * (0.55 + largo), yB + alto / 2 - 0.15, 0), verde, 0.1, 5));
+      }
       break;
+    }
     default: // roble
       partes.push(pintarGeo(mover(new THREE.CylinderGeometry(0.35, 0.55, 4.5, 6), 0, 2.25, 0), T, 0.1));
       partes.push(pintarGeo(mover(new THREE.IcosahedronGeometry(3.0, 1), 0, 6.6, 0), '#4c7d32', 0.22, 6));

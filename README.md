@@ -13,6 +13,7 @@ Viene de la parte de edición del [Creador de Mundos RPG](https://github.com/nar
 | `js/escena-3d.js` | Dibujo 3D con three.js, compartido por editor y visor. Un dibujo por tipo de elemento (`registrarDibujo`). |
 | `js/vegetacion.js` | Árboles con modelo `.glb`: instancias, niveles de detalle, impostores y viento. |
 | `js/pradera.js`, `js/pradera-atlas.js` | Hierba, trigo, flores, hierba alta y bambú alrededor de la cámara (el atlas viene del Creador RPG). |
+| `js/matorral-desierto.js`, `assets/desierto/`, `tools/preparar-atlas-cactus.py` | Cactus, biznagas, agaves y matorral seco sobre la arena y los suelos secos del desierto (tarjetas con un atlas de fotos; ver abajo). |
 | `glb/edificios/`, `modelos-fuente/edificios/`, `tools/preparar-edificios.mjs` | Edificios propios (la iglesia de Moguer): el original y la versión ligera (mallas unidas por material, texturas WebP). Salen los primeros en «Modelo .glb» del editor, ya con su altura real. |
 | `glb/arboles/`, `modelos-fuente/arboles/`, `tools/preparar-arboles.mjs` | Árboles preparados para el visor, sus originales y la herramienta que los prepara. |
 | `js/almacen.js` | Guardado en el navegador (IndexedDB): escenarios y modelos importados. |
@@ -98,6 +99,19 @@ Las paredes se miden en metros (la distancia al borde sale del gradiente del rui
 sea el tamaño de los accidentes; con detalle **alto** (513²), que estas plantillas proponen solas, una pared ocupa uno o
 dos puntos de la rejilla. En el 3D la textura de las paredes se proyecta de lado (no se estira) con franjas de estratos,
 y en el desierto, la selva y el volcán la roca toma el color del bioma. Pruebas en `test/relieve.test.js`.
+
+### Cactus y matorral del desierto
+Alrededor de la cámara, con la pradera (se encienden y apagan con ella), crecen **tarjetas con fotos de cactus** del atlas
+`assets/desierto/cactus-atlas.webp` (39 piezas recortadas de una hoja de sprites con fondo magenta; `assets/desierto/LEEME.md`):
+- **Capa baja** (cada ~2,6 m, hasta 45–100 m según la calidad): biznagas, agaves, aloes, matas de cactus, matorral seco,
+  tocones y brotes, con un leve balanceo con el viento.
+- **Cactus grandes** (cada ~11 m, hasta 160–380 m): saguaros, órganos, candelabros, chollas y nopaleras.
+- **Dónde**: en la **arena** de cualquier escenario (dunas, playas), poco y sobre todo matorral seco; con **bioma desierto**,
+  también en tierra, grava, hierba seca y arenisca, con más biznagas y agaves. Por manchas de ~60 m con claros de suelo
+  desnudo. Nunca en caminos, plazas de pueblo, lagos, agua, pendientes fuertes ni donde se pintó «Sin vegetación».
+- Los **bosques de cactus** (`especie: 'cactus'`) ya no llevan hierba verde de sotobosque (crece este matorral) y el
+  cactus sencillo es un saguaro con costillas, punta redondeada y brazos en codo.
+- Para probar: `visor.html?plantilla=desierto&semilla=5` abre una plantilla nueva sin guardarla.
 
 ### Cielo con fotos 360°
 Por defecto el cielo son **fotos panorámicas de nubes reales** (las mismas del Creador de Mundos RPG,
