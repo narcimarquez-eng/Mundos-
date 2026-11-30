@@ -290,8 +290,9 @@ test('mundo pequeño: jugable, tejados con sólidos, tres gemas alcanzables y el
   }
 });
 
-test('mundo pequeño: la ruta da la vuelta a la montaña del centro', () => {
-  const esc = E.crear({ plantilla: 'plataformas', semilla: 77, mundo: true, dificultad: 0.7 });
+test('mundo pequeño, forma espiral: la ruta da la vuelta a la montaña del centro', () => {
+  const esc = E.crear({ plantilla: 'plataformas', semilla: 77, mundo: true, dificultad: 0.7, forma: 'espiral' });
+  assert.strictEqual(esc.juego.forma, 'espiral');
   const r = esc.juego.ruta, cx = r.reduce((a, q) => a + q.x, 0) / r.length, cz = r.reduce((a, q) => a + q.z, 0) / r.length;
   let giro = 0;
   for (let i = 1; i < r.length; i++) { let da = Math.atan2(r[i].z - cz, r[i].x - cx) - Math.atan2(r[i - 1].z - cz, r[i - 1].x - cx); da = (da + 3 * Math.PI) % (2 * Math.PI) - Math.PI; giro += da; }
@@ -435,4 +436,18 @@ test('mundo pequeño: peligros y enemigos (evitables, lejos de los saltos, crece
   const a = E.crear({ plantilla: 'plataformas', semilla: 1000, dificultad: 0.9, mundo: true, id: 'p' }), b = E.crear({ plantilla: 'plataformas', semilla: 1000, dificultad: 0.9, mundo: true, id: 'p', peligros: [] });
   assert.deepStrictEqual(a.juego.ruta, b.juego.ruta);
   assert.deepStrictEqual(b.juego.peligros, []);
+});
+
+test('mundo pequeño: formas de nivel (espiral, lago, valle, zigzag, cresta, terrazas), todas jugables y con pueblo', () => {
+  for (const forma of ['espiral', 'lago', 'valle', 'zigzag', 'cresta', 'terrazas']) {
+    const esc = E.crear({ plantilla: 'plataformas', semilla: 4242, mundo: true, dificultad: 0.6, bioma: 'templado', forma, id: 'f' }), j = esc.juego;
+    assert.strictEqual(j.forma, forma);
+    assert.ok(j.jugable, forma + ': ' + j.problemas.slice(0, 2).join(' | '));
+    assert.ok(esc.elementos.some(e => e.tipo === 'pueblo'), forma + ': sin pueblo');
+    if (forma === 'lago') assert.ok(esc.elementos.some(e => e.tipo === 'lago' && e.props.radio >= 35), 'lago grande en el centro del anillo');
+  }
+  // por semilla, la forma cambia (y para cada semilla es siempre la misma)
+  const formas = new Set();
+  for (let k = 0; k < 12; k++) formas.add(E.crear({ plantilla: 'plataformas', semilla: 1000 + k * 48611, mundo: true, dificultad: 0.3, id: 'f' }).juego.forma);
+  assert.ok(formas.size >= 4, [...formas].join(','));
 });

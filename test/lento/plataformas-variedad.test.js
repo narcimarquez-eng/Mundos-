@@ -1,6 +1,6 @@
 // Prueba lenta (npm run test:lento): variedad del mundo pequeño. Con 30 semillas lejanas por bioma (mundo: true, dificultad
 // 0,3 y 0,8): al menos 5 finales distintos (los 3 últimos tramos que no son llanos), ningún final en más del 35 % de las
-// semillas, y al menos 6 comienzos distintos (los 3 primeros tramos tras los tejados). Todas jugables.
+// semillas, y al menos 6 comienzos distintos (los 3 primeros tramos tras los tejados); ninguna forma de nivel en más del 30 %. Todas jugables.
 const test = require('node:test');
 const assert = require('node:assert');
 const path = require('node:path');
@@ -12,11 +12,12 @@ const N = +(process.env.SEMILLAS_VARIEDAD || 30);
 const CODIGO = `
 const { parentPort, workerData } = require('node:worker_threads');
 const E = require(workerData.core);
-const { bioma, d, n, habilidades } = workerData, finales = {}, comienzos = new Set(), malos = [];
+const { bioma, d, n, habilidades } = workerData, finales = {}, comienzos = new Set(), formas = {}, malos = [];
 for (let k = 0; k < n; k++) {
   const sem = 1000 + k * 48611;
   const esc = E.crear({ plantilla: 'plataformas', semilla: sem, bioma, dificultad: d, mundo: true, habilidades }), j = esc.juego;
   const malPeligros = E.comprobarPeligros(esc, j.peligros, j.saltos);
+  formas[j.forma] = (formas[j.forma] || 0) + 1;
   const noL = j.tramos.filter(t => t.tipo !== 'llano');
   const f = noL.slice(-3).map(t => t.tipo).join(' > ');
   finales[f] = (finales[f] || 0) + 1;
@@ -27,7 +28,7 @@ for (let k = 0; k < n; k++) {
   if (malPeligros.length) malos.push(sem + ' (peligros: ' + malPeligros.join('; ') + ')');
   if (!j.jugable || sinSuelo.length) malos.push(sem + (sinSuelo.length ? ' (sin suelo en s = ' + sinSuelo[0].s + ')' : ''));
 }
-parentPort.postMessage({ bioma, d, hab: !!habilidades, finales, comienzos: [...comienzos], malos });
+parentPort.postMessage({ bioma, d, hab: !!habilidades, formas, finales, comienzos: [...comienzos], malos });
 `;
 
 test(`variedad del mundo pequeño: ${N} semillas por bioma y dificultad`, { timeout: 30 * 60 * 1000 }, async () => {
@@ -44,5 +45,7 @@ test(`variedad del mundo pequeño: ${N} semillas por bioma y dificultad`, { time
     assert.ok(cuenta.length >= 5, `${nom}: solo ${cuenta.length} finales distintos`);
     assert.ok(Math.max(...cuenta) <= 0.35 * N, `${nom}: un final sale en ${Math.max(...cuenta)} de ${N} semillas`);
     assert.ok(r.comienzos.length >= 6, `${nom}: solo ${r.comienzos.length} comienzos distintos`);
+    const fo = Object.values(r.formas);
+    assert.ok(fo.length >= 5 && Math.max(...fo) <= 0.3 * N, `${nom}: formas ${JSON.stringify(r.formas)}`);
   }
 });

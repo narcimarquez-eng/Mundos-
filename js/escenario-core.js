@@ -2410,11 +2410,11 @@
     // Mundo pequeño: espiral alrededor de un centro desplazado a una esquina (en la contraria queda sitio para el pueblo,
     // junto a la salida). El radio baja de ~165 m a ~100 m: siempre se ve el valle, la montaña del centro y el pueblo.
     let centro = null, radioFinal = 0;
-    const trazarEspiral = () => {
+    const trazarEspiral = anillo => {
       eje.length = 0;
       const sg = rng.next() < 0.5 ? 1 : -1, th0 = Math.PI / 4 + rng.range(-0.25, 0.25);
       centro = { x: -Tm * 0.085 + rng.range(-8, 8), z: -Tm * 0.085 + rng.range(-8, 8) };
-      const r0 = rng.range(155, 172), r1 = rng.range(95, 112);
+      const r0 = rng.range(155, 172), r1 = anillo ? r0 - rng.range(18, 30) : rng.range(95, 112);
       radioFinal = r1;
       let th = th0;
       for (let s = 0; s <= total; s += 1) {
@@ -2425,9 +2425,107 @@
         th += sg / rr;
       }
     };
-    if (mundo) trazarEspiral(); else trazar();
+    // Mundo pequeño: la forma del nivel, por semilla (siempre la misma para cada semilla aunque el nivel se rehaga), o la de
+    // opts.forma: espiral alrededor de una montaña; anillo alrededor de un lago; valle de punta a punta; zigzag por una
+    // ladera con lazos; cresta en arco largo; terrazas (espiral cuadrada alrededor de una meseta)
+    const forma = !mundo ? null : FORMAS_NIVEL.includes(opts.forma) ? opts.forma
+      : FORMAS_NIVEL[crearAzar(((t.gen && t.gen.semilla) || 1) * 7919 + 13).int(0, FORMAS_NIVEL.length - 1)];
+    const empuja = (x, z, a) => { eje.push({ s: eje.length, x, z, tx: Math.cos(a), tz: Math.sin(a) }); };
+    // valle: de una esquina hacia la contraria, serpenteando (como el nivel de siempre, con la salida más adentro)
+    const trazarValle = () => {
+      centro = null;
+      const piezas = []; let sg = rng.next() < 0.5 ? 1 : -1;
+      for (let k = 0; k < 20; k++) { piezas.push([rng.range(12, 35), sg * rng.range(1.2, 1.7), rng.range(60, 85)]); sg = -sg; }
+      // (la primera curva, a medias: el rumbo medio queda en la diagonal)
+      piezas[0][1] /= 2;
+      porPiezas(0, 0, rng.next() * Math.PI * 2, piezas, 0.05);
+      centrar();
+    };
+    // tramos rectos y giros en curva (a: rumbo; cada pieza: [largo recto, giro en rad, radio del giro]); el resto, recto
+    const porPiezas = (x, z, a, piezas, ondula) => {
+      eje.length = 0;
+      const fase = rng.range(0, 6.28);
+      let k = 0, resto = piezas.length ? piezas[0][0] : Infinity, enGiro = false, giroResto = 0;
+      for (let s = 0; s <= total; s += 1) {
+        const ond = ondula ? Math.sin(s / 23 + fase) * ondula : 0;
+        empuja(x, z, a + ond);
+        if (k < piezas.length && !enGiro && resto <= 0) { enGiro = true; giroResto = Math.abs(piezas[k][1]) * piezas[k][2]; }
+        if (enGiro) { a += Math.sign(piezas[k][1]) / piezas[k][2]; giroResto -= 1; if (giroResto <= 0) { enGiro = false; k++; resto = k < piezas.length ? piezas[k][0] : Infinity; } }
+        else resto -= 1;
+        x += Math.cos(a + ond); z += Math.sin(a + ond);
+      }
+      eje.forEach((q, i) => { const b = eje[Math.min(eje.length - 1, i + 1)], c = eje[Math.max(0, i - 1)], l = Math.hypot(b.x - c.x, b.z - c.z) || 1; q.tx = (b.x - c.x) / l; q.tz = (b.z - c.z) / l; });
+    };
+    // lleva la forma al centro del mapa (con un poco de juego): así cabe aunque sea larga
+    const centrar = () => {
+      let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+      for (const q of eje) { x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); z0 = Math.min(z0, q.z); z1 = Math.max(z1, q.z); }
+      // que toda la ruta quepa y, dentro de eso, que la salida quede a ≥ 150 m del borde (detrás va el pueblo)
+      const mover = (a0, a1, sa) => {
+        const lo = -(Tm / 2 - 30) - a0, hi = (Tm / 2 - 30) - a1, slo = -(Tm / 2 - 150) - sa, shi = (Tm / 2 - 150) - sa;
+        if (lo > hi) return -(a0 + a1) / 2;
+        const l = Math.max(lo, slo), h = Math.min(hi, shi);
+        return l <= h ? rng.range(l, h) : (slo > hi ? hi : lo);
+      };
+      const dx = mover(x0, x1, eje[0].x), dz = mover(z0, z1, eje[0].z);
+      for (const q of eje) { q.x += dx; q.z += dz; }
+      if (centro) { centro.x += dx; centro.z += dz; }
+    };
+    // zigzag: tramos largos de lado a lado de una ladera, separados ~68 m, unidos por lazos de 180°
+    const trazarZigzag = () => {
+      centro = null;
+      const R = 34, n = Math.max(2, Math.ceil(total / (300 + Math.PI * R))), Lg = Math.max(110, total / n - Math.PI * R);
+      const au = rng.next() * Math.PI * 2, ux = Math.cos(au), uz = Math.sin(au), sg = rng.next() < 0.5 ? 1 : -1, vx = -uz * sg, vz = ux * sg;
+      const piezas = []; for (let k = 0; k < n; k++) piezas.push([Lg, (k % 2 ? -1 : 1) * sg * Math.PI, R]);
+      const ancho = Lg, fondo = (n - 1) * 2 * R;
+      porPiezas(-ux * ancho / 2 - vx * fondo / 2, -uz * ancho / 2 - vz * fondo / 2, au, piezas, 0.12);
+      centrar();
+    };
+    // cresta: un arco largo (radio 200–300 m) que cambia de sentido una vez
+    const trazarCresta = () => {
+      centro = null;
+      const a0 = rng.next() * Math.PI * 2, sg = rng.next() < 0.5 ? 1 : -1, R1 = rng.range(150, 220), R2 = rng.range(150, 220);
+      const r1 = rng.range(10, 30), g = Math.min(2.2, (total * 0.48 - r1) / R1);
+      porPiezas(0, 0, a0, [[r1, sg * g, R1], [rng.range(5, 20), -sg * Math.min(2.4, (total * 0.5) / R2), R2]], 0.06);
+      centrar();
+    };
+    // terrazas: espiral cuadrada (tramos rectos y esquinas de 90°) hacia una meseta en el centro
+    const trazarTerrazas = () => {
+      const sg = rng.next() < 0.5 ? 1 : -1, L1 = rng.range(250, 300), paso = 64, Rc = 20, piezas = [];
+      let L = L1;
+      for (let k = 0; k < 9 && L > 70; k++) { piezas.push([L - 2 * Rc, sg * Math.PI / 2, Rc]); if (k % 2 === 1) L -= paso; }
+      const a0 = rng.next() * Math.PI * 2;
+      // el centro del cuadrado de fuera, cerca del centro del mapa
+      const cx = rng.range(-25, 25), cz = rng.range(-25, 25), ux = Math.cos(a0), uz = Math.sin(a0), vx = -uz * sg, vz = ux * sg;
+      centro = { x: cx, z: cz };
+      porPiezas(cx - ux * L1 / 2 - vx * L1 / 2, cz - uz * L1 / 2 - vz * L1 / 2, a0, piezas, 0.02);
+    };
+    const TRAZOS = { espiral: trazarEspiral, lago: () => { trazarEspiral(true); }, valle: trazarValle, zigzag: trazarZigzag, cresta: trazarCresta, terrazas: trazarTerrazas };
+    const trazo = mundo ? TRAZOS[forma] : trazar;
+    trazo();
     // en los niveles graduados se vuelve a trazar aquí (es barato) en lugar de rehacer el nivel entero
-    if (dif != null) for (let k = 0; k < 30 && ejeMalo(); k++) (mundo ? trazarEspiral : trazar)();
+    // (en el mundo pequeño, además, la salida a ≥ 140 m de los bordes: detrás va el pueblo)
+    const salidaMala = () => mundo && (Math.abs(eje[0].x) > Tm / 2 - 140 || Math.abs(eje[0].z) > Tm / 2 - 140);
+    if (dif != null) for (let k = 0; k < 60 && (ejeMalo() || salidaMala()); k++) trazo();
+    // la montaña grande (y en el anillo, el lago del centro): en la espiral, en su centro; en las demás formas, el sitio más
+    // apartado de la ruta cerca de su final (en las terrazas, el centro de la espiral cuadrada: una meseta)
+    let lagoCentro = null;
+    if (mundo) {
+      const dMin = (x, z) => { let m = Infinity; for (let i = 0; i < eje.length; i += 3) m = Math.min(m, Math.hypot(eje[i].x - x, eje[i].z - z)); return m; };
+      if (forma === 'lago') { lagoCentro = { x: centro.x, z: centro.z, radio: Math.max(35, Math.round(dMin(centro.x, centro.z) - ANCHO - 48)) }; centro = null; }
+      if (forma !== 'espiral' && forma !== 'terrazas') {
+        const fin = eje[eje.length - 1];
+        let mejor = null;
+        for (let x = -Tm / 2 + 70; x <= Tm / 2 - 70; x += 16) for (let z = -Tm / 2 + 70; z <= Tm / 2 - 70; z += 16) {
+          if (lagoCentro && Math.hypot(x - lagoCentro.x, z - lagoCentro.z) < lagoCentro.radio + 60) continue;
+          const dm = dMin(x, z); if (dm < ANCHO + 60) continue;
+          const v = Math.min(dm, 140) - Math.hypot(x - fin.x, z - fin.z) * 0.35;
+          if (!mejor || v > mejor.v) mejor = { x, z, v, dm };
+        }
+        centro = mejor ? { x: mejor.x, z: mejor.z } : { x: fin.x + fin.tx * 90, z: fin.z + fin.tz * 90 };
+      }
+      radioFinal = Math.min(mundo && forma === 'espiral' ? radioFinal : Infinity, dMin(centro.x, centro.z));
+    }
     const en = s => eje[Math.max(0, Math.min(eje.length - 1, Math.round(s)))];
     // posición en el mundo de (s, lat). El nivel de siempre redondea s al metro; el graduado interpola (los huecos
     // que se piden son los que salen)
@@ -2507,7 +2605,7 @@
     // sube andando desde abajo) y luego una ladera tendida (≤ ~25°) que se funde con el valle.
     const macizo = base.slice();
     // (en los niveles graduados, 4 m más: los tajos de cadenas largas tampoco se rodean por el macizo)
-    const corteEn = dif == null ? qi => 10 + (Nv.ruido(eje[qi].s / 40, 11) * 0.5 + 0.5) * 12 : qi => 14 + (Nv.ruido(eje[qi].s / 40, 11) * 0.5 + 0.5) * 12;
+    const corteEn = dif == null ? qi => 10 + (Nv.ruido(eje[qi].s / 40, 11) * 0.5 + 0.5) * 12 : qi => (forma === 'cresta' ? 24 : 14) + (Nv.ruido(eje[qi].s / 40, 11) * 0.5 + 0.5) * 12;
     const rad = Math.ceil(ALC / p), m0 = Tm / 2;
     eje.forEach((q, qi) => {
       const ci = Math.round((q.x + m0) / p), cj = Math.round((q.z + m0) / p);
@@ -2809,7 +2907,7 @@
     const fin = en(total - 10), mitad = en(total * 0.5);
     const v = crearElemento(esc, 'camara', Math.round(mitad.x - mitad.tz * 70), Math.round(mitad.z + mitad.tx * 70), { altura: 40, inclinacion: -15 });
     v.rotY = Math.round(Math.atan2(fin.x - v.x, fin.z - v.z) * 180 / Math.PI);
-    return { eje, tramos, total, plataformas, salto: SALTO, ancho: ANCHO, distRuta: mejorD, ejeCercano: mejorI, dificultad: dif, perfil, mundo, centro, radioFinal, gemas, habilidades: habs };
+    return { eje, tramos, total, plataformas, salto: SALTO, ancho: ANCHO, distRuta: mejorD, ejeCercano: mejorI, dificultad: dif, perfil, mundo, centro, radioFinal, gemas, habilidades: habs, forma, lagoCentro };
   }
 
   // ---------------------------------------------------------------------------
@@ -3152,7 +3250,7 @@
         esc.elementos = []; esc.caminos = []; esc.terreno.materiales.fill(0);
         // (en el mundo pequeño, el valle más llano: la ruta va siempre por encima y las montañas las pone el decorado)
         generarTerreno(esc, { tipo: 'colinas', escala: 260, altura: mundo ? 4 : 10, octavas: 4 });
-        nivel = nivelPlataformas(esc, rng, { dificultad: dif, mundo, habilidades: opts.habilidades, peligros: opts.peligros });
+        nivel = nivelPlataformas(esc, rng, { dificultad: dif, mundo, habilidades: opts.habilidades, peligros: opts.peligros, forma: opts.forma });
         if (mundo) decorarMundo(esc, rng, nivel);       // montaña del centro, pueblo junto a la salida y decorado cerca
         else decorarValle(esc, rng, nivel);             // montañas, lagos, río y pueblo (lejos de la ruta)
         saltos = saltosPlataformas(esc, nivel);
@@ -3176,7 +3274,7 @@
       if (estricto) { esc.juego.salto.perdida = SALTO.perdida; esc.juego.estricto = true; }
       if (dif != null) esc.juego.dificultad = dif;
       if (!clasico) esc.juego.bioma = bioma;
-      if (mundo) { esc.juego.mundo = true; esc.juego.habilidades = nivel.habilidades.slice(); esc.ambiente.niebla = Math.min(0.75, (esc.ambiente.niebla || 0.35) + 0.1); }
+      if (mundo) { esc.juego.mundo = true; esc.juego.forma = nivel.forma; esc.juego.habilidades = nivel.habilidades.slice(); esc.ambiente.niebla = Math.min(0.75, (esc.ambiente.niebla || 0.35) + 0.1); }
       Object.assign(esc.juego, rutaJuegoPlataformas(esc, nivel, saltos));
       // peligros y enemigos (mundo pequeño): se ponen con su propio azar sobre el nivel ya comprobado (no lo cambian)
       if (mundo) esc.juego.peligros = colocarPeligros(esc, nivel, saltos, { dificultad: dif, peligros: opts.peligros });
@@ -3186,6 +3284,7 @@
   // Cada mundo estrena una clase (como las habilidades): prado patrulla, otoño + rodante, desierto + pinchos,
   // nieve + péndulo, volcán + llamarada.
   const CLASES_PELIGRO = ['patrulla', 'rodante', 'pinchos', 'pendulo', 'llamarada'];
+  const FORMAS_NIVEL = ['espiral', 'lago', 'valle', 'zigzag', 'cresta', 'terrazas'];
   const ORDEN_MUNDO = { templado: 0, tropical: 0, otono: 1, desierto: 2, nevado: 3, volcanico: 4 };
   const ASPECTO_PELIGRO = {
     patrulla: { templado: 'escarabajo', tropical: 'escarabajo', otono: 'erizo', desierto: 'escorpion', nevado: 'escarabajo_hielo', volcanico: 'salamandra' },
@@ -3448,14 +3547,17 @@
       desert: ['piedra/t04', 'tejados/t09'], fortified: ['piedra/t04', 'tejados/t02'], trade: ['piedra/t02', 'tejados/t01'], swamp: ['madera/t04', 'tejados/t07'],
       oriental: ['piedra/t07', 'tejados/t03'], l2_fantasy: ['piedra/t01', 'tejados/t04'], elven: ['piedra/t09', 'tejados/t04'] };
     {
-      const ux = q0.x - C.x, uz = q0.z - C.z, ul = Math.hypot(ux, uz) || 1, size = 2, R = radioPueblo(size), tr1 = nivel.tramos[1];
+      const ux = q0.x - C.x, uz = q0.z - C.z, ul = Math.hypot(ux, uz) || 1, tr1 = nivel.tramos[1];
+      // (de tamaño 2; si no cabe, por ejemplo en las formas alargadas que llenan el mapa, más pequeño)
+      for (const tam of [2, 1, 0, -1]) { if (pueblos.length) break; const size = Math.max(0, tam), laxo = tam < 0, R = radioPueblo(size); // (-1: el pequeño, más cerca del borde y de la ruta)
       // candidatos: detrás de la salida (la calle sale de la plaza), girando hacia fuera del lazo si no cabe
-      for (let k = 0; k < 40 && !pueblos.length; k++) {
-        const phi = (k % 8) / 7 * Math.PI / 2, D = 26 + Math.floor(k / 8) * 6;
+      // (si detrás no cabe, p. ej. con la salida cerca del borde del mapa, alrededor de la salida, por los dos lados)
+      for (let k = 0; k < 104 && !pueblos.length; k++) {
+        const phi = k < 40 ? (k % 8) / 7 * Math.PI / 2 : ((k - 40) % 16 - 7.5) / 7.5 * Math.PI * 0.95, D = k < 40 ? 26 + Math.floor(k / 8) * 6 : 30 + Math.floor((k - 40) / 16) * 8;
         const dx = -q0.tx * Math.cos(phi) + ux / ul * Math.sin(phi), dz = -q0.tz * Math.cos(phi) + uz / ul * Math.sin(phi);
         const x = q0.x + dx * D, z = q0.z + dz * D;
-        if (!dentroM(x, z, R * 0.8)) continue;
-        if (nivel.eje.some(q => q.s > tr1.s1 + 25 && Math.hypot(q.x - x, q.z - z) < R + 6)) continue;
+        if (!dentroM(x, z, R * (laxo ? 0.35 : 0.8))) continue;
+        if (nivel.eje.some(q => q.s > tr1.s1 + 25 && Math.hypot(q.x - x, q.z - z) < (size === 2 && !laxo ? R + 6 : laxo ? R * 0.6 + 6 : R * 0.8 + 6))) continue;
         const cfg = cfgPuebloPorDefecto(rng.int(1, 99999), size);
         const st = pal.pueblos ? rng.pick(pal.pueblos) : rng.pick(['andaluz', 'european']);
         Object.assign(cfg, st === 'andaluz' ? { style: 'andaluz', casas: 'andaluza', trazado: 'adosadas' } : { style: st }, { hasWalls: false, hasMagic: false, treeDensity: 40,
@@ -3471,6 +3573,7 @@
           t.alturas[k2] = lerp(hc, t.alturas[k2], suaveEntre(Ra, Ra + mg, dd));
         }
         olvidarRango(esc);
+      }
       }
       // las casas de los tejados, del estilo del pueblo
       const est = pueblos.length ? ESTILO_CASA[pueblos[0].props.cfg.style] : null;
@@ -3498,7 +3601,8 @@
       const rho = Math.hypot(x - C.x, z - C.z);
       if (rho < Rm) {
         const cresta = 1 + N.fbm(x / 35, z / 35, 3) * 0.18, u = Math.min(1, rho * cresta / Rm);
-        const v = lerp(pico, t.alturas[k], Math.pow(u, 0.75)) + (1 - u) * N.crestas(x / 25, z / 25, 3) * 6;
+        let v = lerp(pico, t.alturas[k], Math.pow(u, 0.75)) + (1 - u) * N.crestas(x / 25, z / 25, 3) * 6;
+        if (nivel.forma === 'terrazas') v = Math.min(v, cumbre + 10 + N.ruido(x / 40, z / 40) * 2); // meseta: cima llana
         const w = suaveEntre(40, 55, d);
         if (v > t.alturas[k]) t.alturas[k] = lerp(t.alturas[k], v, w);
       }
@@ -3514,8 +3618,18 @@
       if (pe < 0.55 - Math.max(0, h - 60) * 0.008) t.materiales[k] = pal.ladera;
     }
     crearElemento(esc, 'riscos', Math.round(C.x), Math.round(C.z), { radio: Math.round(Rm * 0.8), cantidad: 10, altoMin: 5, altoMax: 16, piedra: 'auto', pendiente: true, semilla: rng.int(1, 99999), nombre: 'Riscos de la cumbre' });
-    // 3. Lagos cerca de la ruta, en lo bajo
+    // 3. Lagos cerca de la ruta, en lo bajo (en el anillo, primero el lago grande del centro)
     const lagos = [];
+    if (nivel.lagoCentro) {
+      // (sin tocar el pueblo: si queda dentro del anillo, el lago se encoge; si queda muy pequeño, no se pone)
+      const LC = nivel.lagoCentro, radioL = Math.min(LC.radio, ...pueblos.map(pu => Math.hypot(pu.x - LC.x, pu.z - LC.z) - pu.props.radio - 10));
+      if (radioL >= 25) {
+      const L = crearElemento(esc, 'lago', Math.round(LC.x), Math.round(LC.z), Object.assign({ radio: Math.round(radioL), nombre: pal.lava ? 'Mar de lava' : 'Lago grande', forma: rng.int(1, 99999) },
+        pal.lago ? { color: pal.lago } : {}, pal.lava ? { lava: true } : {}));
+      excavarLago(esc, L);
+      lagos.push(L);
+      }
+    }
     for (const R of [rng.int(20, 30), rng.int(12, 18)]) {
       const sl = buscarSitio(esc, rng, (x, z) => dentroM(x, z, R * 1.6) && dR(x, z) > R * 1.3 + A + 10 && dR(x, z) < R * 1.3 + A + 70 && debajo(x, z, 6)
         && lejosPueblo(x, z, R * 1.4 + 8) && lagos.every(l => Math.hypot(l.x - x, l.z - z) > (l.props.radio + R) * 1.8) && Math.hypot(x - C.x, z - C.z) > Rm + R, 1500);
@@ -3535,8 +3649,9 @@
       for (let j = 0; j < r; j++) for (let i = 0; i < r; i++) {
         const x = -m + i * p, z = -m + j * p, lr = (x - C.x) * ca + (z - C.z) * sa, lt = -(x - C.x) * sa + (z - C.z) * ca;
         if (lr < rc || lr > rc + 22 || Math.abs(lt) > ancho + 9) continue;
-        const w = suaveEntre(ancho + 9, ancho + 3, Math.abs(lt)) * suaveEntre(rc + 22, rc + 14, lr);
         const k = j * r + i;
+        if (nivel.distRuta[k] < (A + 25) * (A + 25)) continue; // (fuera de la espiral la montaña puede quedar cerca de la ruta)
+        const w = suaveEntre(ancho + 9, ancho + 3, Math.abs(lt)) * suaveEntre(rc + 22, rc + 14, lr);
         t.alturas[k] -= alto * w;
       }
       olvidarRango(esc);

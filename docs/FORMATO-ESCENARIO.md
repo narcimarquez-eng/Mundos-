@@ -294,6 +294,12 @@ luego crecen con ella (hasta 9 con 1, según el sitio andable que haya). Cada mu
 `peligros: [clases]` de `Escenario.crear` se eligen a mano (`[]`, ninguno). Se ponen con su propio azar sobre el nivel ya
 comprobado: la ruta, los saltos y el decorado son los mismos con peligros que sin ellos.
 
+**`forma`** (mundo pequeño): la forma del nivel, elegida por la semilla (siempre la misma para cada semilla) o con la opción
+`forma` de `Escenario.crear`: `espiral` (sube en espiral alrededor de una montaña), `lago` (anillo alrededor de un lago grande),
+`valle` (serpentea de un lado a otro del valle), `zigzag` (lazos de 180° por una ladera), `cresta` (una S larga por el filo,
+con cortados más hondos) o `terrazas` (espiral cuadrada, de tramos rectos y esquinas, alrededor de una meseta). La montaña
+grande va en el centro de la espiral o de las terrazas; en las demás, en el sitio más apartado de la ruta cerca de su final.
+
 Tramo **`paso`** (mundo pequeño): 7–10 m con `anchoPaso` (3–3,6 m) de suelo llano y, a los lados, `paso: 'puente'` (vacío
 a los dos lados), `'pasillo'` (paredes de 5 m) o `'cornisa'` (pared a un lado y vacío al otro). Se anda como un llano (o una
 rampa, si sube) y lleva un peligro que no se rodea. Hay pasos (hasta 4) en los mundos que tienen peligros además de las patrullas.
