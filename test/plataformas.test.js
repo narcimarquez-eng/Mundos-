@@ -426,6 +426,11 @@ test('mundo pequeño: peligros y enemigos (evitables, lejos de los saltos, crece
     }
   }
   assert.deepStrictEqual([...vistos].sort(), [...E.CLASES_PELIGRO].sort());
+  // los que no son patrullas, cada uno en un paso estrecho (tramo 'paso') que no se rodea
+  const esc = E.crear({ plantilla: 'plataformas', semilla: 1000, bioma: 'volcanico', dificultad: 0.9, mundo: true, id: 'p' }), j = esc.juego;
+  const pasos = j.tramos.filter(t => t.tipo === 'paso');
+  assert.ok(pasos.length >= 2 && pasos.every(t => ['puente', 'pasillo', 'cornisa'].includes(t.paso) && t.anchoPaso >= 3 && t.anchoPaso <= 3.6));
+  for (const p of j.peligros.filter(p => p.clase !== 'patrulla')) assert.ok(p.paso && pasos.some(t => p.s >= t.s0 && p.s <= t.s1), p.clase + ' fuera de un paso');
   // con peligros, el nivel es el mismo que sin ellos (se ponen con otro azar sobre el nivel ya hecho)
   const a = E.crear({ plantilla: 'plataformas', semilla: 1000, dificultad: 0.9, mundo: true, id: 'p' }), b = E.crear({ plantilla: 'plataformas', semilla: 1000, dificultad: 0.9, mundo: true, id: 'p', peligros: [] });
   assert.deepStrictEqual(a.juego.ruta, b.juego.ruta);

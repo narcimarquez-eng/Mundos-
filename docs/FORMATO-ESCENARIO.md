@@ -140,7 +140,13 @@ usan el dibujo y el juego. `frac(v) = v − ⌊v⌋`. `props.suelo` es la altura
 - **`llamarada`** (solo volcánico): `radio`, `alto` (del chorro), `ciclo` como los pinchos: quema mientras está activa (cilindro
   de `radio` y `alto` desde el suelo).
 
-Todos están en llanos o rampas, a ≥ 5 m de los dos bordes de cada salto obligatorio (y de los de las gemas), a ≥ 6 m de la
+Las patrullas van en llanos o rampas anchos. Los demás (pinchos, llamaradas, péndulos y lo que rueda), en un **paso estrecho**
+(tramo `paso`, uno por paso), donde no se pueden rodear: `props.paso = { variante, ancho, tx, tz }` (tangente de la ruta). Los
+pinchos y la llamarada tapan todo el paso (`ancho` = `anchoPaso` + 3,2 m; `radio` = `anchoPaso` / 2 + 1,6 m): se saltan los
+pinchos o se espera a que se escondan o se apague. Lo que rueda en un paso es un tronco de lado a lado (`props.ancho`, cilindro
+de `radio` 0,45 m con el eje de lado a lado de la ruta) que baja por un paso que sube: se salta. El péndulo cuelga de una viga
+que sale de la pared (no en los puentes). A los dos lados del paso, a `anchoPaso` / 2 + 2…6 m, no hay nada que pisar: vacío
+o pared de más de 2,5 m sobre o bajo el suelo del paso. Todos están a ≥ 5 m de los dos bordes de cada salto obligatorio (y de los de las gemas), a ≥ 6 m de la
 salida, los controles, la meta, los potenciadores, lanzadores y accesos, y a ≥ 10 m unos de otros. Los ciclos dejan ≥ 1,2 s
 libres; el péndulo deja ≥ 1,2 s seguidos con la cabeza fuera del centro del camino. `Escenario.comprobarPeligros(esc, lista,
 saltos)` lo comprueba (lista vacía = bien).
@@ -287,6 +293,10 @@ luego crecen con ella (hasta 9 con 1, según el sitio andable que haya). Cada mu
 `patrulla`; otoño, + `rodante`; desierto, + `pinchos`; nieve, + `pendulo`; volcán, + `llamarada`. Con la opción
 `peligros: [clases]` de `Escenario.crear` se eligen a mano (`[]`, ninguno). Se ponen con su propio azar sobre el nivel ya
 comprobado: la ruta, los saltos y el decorado son los mismos con peligros que sin ellos.
+
+Tramo **`paso`** (mundo pequeño): 7–10 m con `anchoPaso` (3–3,6 m) de suelo llano y, a los lados, `paso: 'puente'` (vacío
+a los dos lados), `'pasillo'` (paredes de 5 m) o `'cornisa'` (pared a un lado y vacío al otro). Se anda como un llano (o una
+rampa, si sube) y lleva un peligro que no se rodea. Hay pasos (hasta 4) en los mundos que tienen peligros además de las patrullas.
 
 **`tramos`**: los trozos del recorrido, en orden: `{ tipo, s0, s1, h0, h1 }` (de `s0` a `s1` m de la ruta; altura del suelo
 al entrar y al salir). En el mundo pequeño, el último (la cumbre) lleva además `cumbre`: `meseta`, `pico` o `mirador`. `tipo`: `llano`, `rampa`, `escalones`, `grieta`, `abismo`, `pilares`, `rio`, `poza`, `muro` o, en el mundo pequeño, `tejados`
