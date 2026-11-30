@@ -294,6 +294,8 @@ luego crecen con ella (hasta 9 con 1, según el sitio andable que haya). Cada mu
 `peligros: [clases]` de `Escenario.crear` se eligen a mano (`[]`, ninguno). Se ponen con su propio azar sobre el nivel ya
 comprobado: la ruta, los saltos y el decorado son los mismos con peligros que sin ellos.
 
+Plantilla **`mundo-plataformas`** («Mundo de plataformas»): la de plataformas con `mundo: true` (mismo nivel para la misma semilla y opciones).
+
 **`forma`** (mundo pequeño): la forma del nivel, elegida por la semilla (siempre la misma para cada semilla) o con la opción
 `forma` de `Escenario.crear`: `espiral` (sube en espiral alrededor de una montaña), `lago` (anillo alrededor de un lago grande),
 `valle` (serpentea de un lado a otro del valle), `zigzag` (lazos de 180° por una ladera), `cresta` (una S larga por el filo,

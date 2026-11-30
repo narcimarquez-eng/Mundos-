@@ -451,3 +451,12 @@ test('mundo pequeño: formas de nivel (espiral, lago, valle, zigzag, cresta, ter
   for (let k = 0; k < 12; k++) formas.add(E.crear({ plantilla: 'plataformas', semilla: 1000 + k * 48611, mundo: true, dificultad: 0.3, id: 'f' }).juego.forma);
   assert.ok(formas.size >= 4, [...formas].join(','));
 });
+
+test('plantilla «Mundo de plataformas»: la misma que plataformas con mundo: true', () => {
+  assert.ok(E.PLANTILLAS['mundo-plataformas']);
+  const a = E.crear({ plantilla: 'mundo-plataformas', semilla: 4242, bioma: 'otono', dificultad: 0.6, id: 'x' });
+  const b = E.crear({ plantilla: 'plataformas', mundo: true, semilla: 4242, bioma: 'otono', dificultad: 0.6, id: 'x' });
+  assert.ok(a.juego.mundo && a.juego.jugable && a.plantilla === 'mundo-plataformas');
+  assert.deepStrictEqual(a.juego.ruta, b.juego.ruta);
+  assert.deepStrictEqual(E.crear({ plantilla: 'mundo-plataformas', semilla: 4242, peligros: [], id: 'x' }).juego.peligros, []);
+});

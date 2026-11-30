@@ -29,6 +29,8 @@ El escenario de ejemplo (el circuito de rally) **atraviesa un pueblo andaluz**: 
 1. **✨ Nuevo** → elige una plantilla: Lienzo vacío, Mundo RPG, Circuito de rally, Plataformas en el terreno, Plataformas flotantes, Archipiélago, Cordillera, Desierto, Volcán o una de **relieve llamativo** (Gran Cañón, Costa de acantilados, Desfiladeros, Valle de las mesas, Tepuis). Tamaño de 256 m a 8 km y tres niveles de detalle del terreno.
 
 ### Nivel de plataformas en el terreno
+Hay dos plantillas de plataformas: **Plataformas en el terreno** (`plataformas`), el nivel de siempre (con bioma y dificultad opcionales), y **Mundo de plataformas** (`mundo-plataformas`), la misma con `mundo: true`: la fase del juego, con salida en el pueblo, tejados, formas de nivel, gemas, habilidades y peligros; en el editor, al crear un escenario, se eligen además la forma del nivel y si lleva peligros. `Escenario.crear({ plantilla: 'mundo-plataformas', … })` da el mismo nivel que `{ plantilla: 'plataformas', mundo: true, … }`.
+
 La plantilla **Plataformas en el terreno** (`Escenario.nivelPlataformas`) talla un nivel en el propio relieve: una ruta que sube del valle a una cumbre por el borde de un macizo, con un cortado de 10–22 m a cada lado (si caes, no se sube andando: no se puede rodear un obstáculo por abajo) y laderas de hierba que bajan al valle. Por el camino:
 - **Escalones** de roca de 1,5–2 m, **rampas** y rellanos con una senda de tierra.
 - **Grietas** de 3,4–4,6 m que hay que saltar, y **barrancos** que cortan el macizo de lado a lado.

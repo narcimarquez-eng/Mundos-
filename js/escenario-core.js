@@ -3280,6 +3280,13 @@
       if (mundo) esc.juego.peligros = colocarPeligros(esc, nivel, saltos, { dificultad: dif, peligros: opts.peligros });
     } });
 
+  // Mundo de plataformas: la misma plantilla con mundo: true (lo que usa el juego): salida en el pueblo y subida por los
+  // tejados, forma del nivel por semilla (espiral, lago, valle, zigzag, cresta, terrazas), gemas, habilidades del mundo,
+  // pasos estrechos con peligros y un gran final. opts: bioma, dificultad (por defecto 0,5), forma, habilidades, peligros
+  registrarPlantilla({ id: 'mundo-plataformas', nombre: 'Mundo de plataformas', icono: '🏘', fijo: { tam: 640, res: 513 }, bioma: 'templado',
+    desc: 'Una fase del juego de plataformas: sales del pueblo saltando de tejado en tejado y subes hasta la cumbre. La forma del nivel cambia con la semilla (espiral, lago, valle, zigzag, cresta o terrazas), con gemas escondidas, habilidades del mundo, enemigos y peligros en pasos estrechos. Cada semilla da un nivel comprobado.',
+    aplicar(esc, rng, opts) { return PLANTILLAS.plataformas.aplicar(esc, rng, Object.assign({}, opts, { mundo: true })); } });
+
   // ----- Peligros y enemigos del mundo pequeño -----
   // Cada mundo estrena una clase (como las habilidades): prado patrulla, otoño + rodante, desierto + pinchos,
   // nieve + péndulo, volcán + llamarada.
