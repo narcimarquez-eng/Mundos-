@@ -292,6 +292,11 @@
     ['huesos', 'Huesos'], ['fumarola', 'Fumarola'], ['cactus', 'Cactus']];
   registrarTipo({ id: 'adorno', nombre: 'Adorno', icono: '🪵', grupo: 'naturaleza', props: { tipo: 'tronco', largo: 4, detalle: 1, semilla: 1 },
     campos: [{ k: 'tipo', n: 'Tipo', t: 'sel', op: ADORNOS }, NUM('largo', 'Largo', 0.5, 40, 0.1), NUM('detalle', 'Detalle (2 = no en el móvil)', 1, 2, 1)] });
+  // Peligro del mundo pequeño (solo se dibuja; el juego hace la física con estadoPeligro): clase rodante, pinchos,
+  // patrulla, pendulo o llamarada, con su aspecto según el bioma. Ver docs/FORMATO-ESCENARIO.md
+  registrarTipo({ id: 'peligro', nombre: 'Peligro', icono: '⚠', grupo: 'juego', props: { clase: 'pinchos', aspecto: 'madera', ancho: 2, fondo: 1, alto: 0.6, radio: 0.6 },
+    campos: [{ k: 'clase', n: 'Clase', t: 'sel', op: [['rodante', 'Rodante'], ['pinchos', 'Pinchos'], ['patrulla', 'Patrulla'], ['pendulo', 'Péndulo'], ['llamarada', 'Llamarada']] },
+      NUM('ancho', 'Ancho', 0.2, 10, 0.1), NUM('fondo', 'Fondo', 0.2, 10, 0.1), NUM('radio', 'Radio', 0.1, 3, 0.05)] });
   registrarTipo({ id: 'gema', nombre: 'Gema', icono: '💎', grupo: 'juego', props: { orden: 1, color: '#3fb6c8', tam: 0.8 },
     campos: [NUM('orden', 'Orden', 1, 99, 1), COLOR('color'), NUM('tam', 'Tamaño', 0.2, 5, 0.1)] });
   registrarTipo({ id: 'inicio', nombre: 'Punto de inicio', icono: '🚩', grupo: 'juego', props: { color: '#2ecc71' }, campos: [COLOR('color')] });
@@ -3088,7 +3093,160 @@
       if (!clasico) esc.juego.bioma = bioma;
       if (mundo) { esc.juego.mundo = true; esc.juego.habilidades = nivel.habilidades.slice(); esc.ambiente.niebla = Math.min(0.75, (esc.ambiente.niebla || 0.35) + 0.1); }
       Object.assign(esc.juego, rutaJuegoPlataformas(esc, nivel, saltos));
+      // peligros y enemigos (mundo pequeño): se ponen con su propio azar sobre el nivel ya comprobado (no lo cambian)
+      if (mundo) esc.juego.peligros = colocarPeligros(esc, nivel, saltos, { dificultad: dif, peligros: opts.peligros });
     } });
+
+  // ----- Peligros y enemigos del mundo pequeño -----
+  // Cada mundo estrena una clase (como las habilidades): prado patrulla, otoño + rodante, desierto + pinchos,
+  // nieve + péndulo, volcán + llamarada.
+  const CLASES_PELIGRO = ['patrulla', 'rodante', 'pinchos', 'pendulo', 'llamarada'];
+  const ORDEN_MUNDO = { templado: 0, tropical: 0, otono: 1, desierto: 2, nevado: 3, volcanico: 4 };
+  const ASPECTO_PELIGRO = {
+    patrulla: { templado: 'escarabajo', tropical: 'escarabajo', otono: 'erizo', desierto: 'escorpion', nevado: 'escarabajo_hielo', volcanico: 'salamandra' },
+    rodante: { templado: 'roca', tropical: 'roca', otono: 'castana', desierto: 'rodadora', nevado: 'bola_nieve', volcanico: 'roca_lava' },
+    pinchos: { templado: 'madera', tropical: 'madera', otono: 'madera', desierto: 'cactus', nevado: 'hielo', volcanico: 'obsidiana' },
+    pendulo: { templado: 'tronco', tropical: 'tronco', otono: 'tronco', desierto: 'tronco', nevado: 'tronco_helado', volcanico: 'hacha' },
+    llamarada: { volcanico: 'fuego' }
+  };
+  const clasesPeligroMundo = bioma => CLASES_PELIGRO.slice(0, (ORDEN_MUNDO[bioma] != null ? ORDEN_MUNDO[bioma] : 0) + 1).filter(c => c !== 'llamarada' || bioma === 'volcanico');
+  const frac = v => v - Math.floor(v);
+
+  // Estado de un peligro en el instante t (s desde el inicio de la partida): función pura, la misma que usa el juego.
+  // Devuelve { visible, activo, x, y, z, giro } (y = altura del centro; activo = hace daño; giro = ángulo de rodar o de balanceo)
+  function estadoPeligro(el, t) {
+    const p = el.props;
+    if (p.clase === 'patrulla') {
+      const mv = p.movimiento, w = 2 * Math.PI * (t / mv.periodo + (mv.fase || 0)), k = mv.amplitud * Math.sin(w);
+      return { visible: true, activo: true, x: el.x + mv.eje[0] * k, y: p.suelo + mv.eje[1] * k + p.alto / 2, z: el.z + mv.eje[2] * k, giro: Math.cos(w) >= 0 ? 0 : Math.PI };
+    }
+    if (p.clase === 'rodante') {
+      const d = p.vel * frac(t / p.periodo + (p.fase || 0)) * p.periodo;
+      if (d > p.largo) return { visible: false, activo: false, x: p.puntos[0].x, y: p.puntos[0].y + p.radio, z: p.puntos[0].z, giro: 0 };
+      let a = d;
+      for (let k = 0; k < p.puntos.length - 1; k++) {
+        const A = p.puntos[k], B = p.puntos[k + 1], L = Math.hypot(B.x - A.x, B.y - A.y, B.z - A.z);
+        if (a <= L || k === p.puntos.length - 2) { const f = L > 0 ? Math.min(1, a / L) : 0; return { visible: true, activo: true, x: A.x + (B.x - A.x) * f, y: A.y + (B.y - A.y) * f + p.radio, z: A.z + (B.z - A.z) * f, giro: d / p.radio }; }
+        a -= L;
+      }
+    }
+    if (p.clase === 'pendulo') {
+      const th = p.amplitud * Math.sin(2 * Math.PI * (t / p.periodo + (p.fase || 0)));
+      return { visible: true, activo: true, x: p.pivote.x + p.plano[0] * p.largo * Math.sin(th), y: p.pivote.y - p.largo * Math.cos(th), z: p.pivote.z + p.plano[2] * p.largo * Math.sin(th), giro: th };
+    }
+    // pinchos y llamarada: fijos, activos todo el tiempo o según su ciclo
+    const c = p.ciclo, activo = !c || frac(t / c.periodo + (c.fase || 0)) < c.fuera;
+    return { visible: true, activo, x: el.x, y: p.suelo, z: el.z, giro: 0 };
+  }
+
+  // ¿Se puede evitar cada peligro? Huecos de tiempo de ≥ 1,2 s, tamaños que se saltan o un lado libre para rodear,
+  // a ≥ 5 m de los bordes de los saltos obligatorios (y de los de las gemas) y a ≥ 10 m unos de otros.
+  const HUECO_PELIGRO = 1.2, MARGEN_PELIGRO = 5;
+  function comprobarPeligros(esc, lista, saltos) {
+    const mal = [], ext = [];
+    for (const j of (saltos || []).concat(...((saltos && saltos.gemas) || []))) ext.push(j.desde, j.hasta);
+    const lejosSaltos = (x, z) => ext.every(q => Math.hypot(q.x - x, q.z - z) >= MARGEN_PELIGRO);
+    const els = lista.map(pe => esc.elementos.find(e => e.id === pe.id));
+    els.forEach((el, k) => {
+      const p = el.props, nom = p.clase + ' ' + (k + 1);
+      if (p.ciclo && (1 - p.ciclo.fuera) * p.ciclo.periodo < HUECO_PELIGRO - 1e-6) mal.push(nom + ': hueco de tiempo corto');
+      const zona = p.clase === 'rodante' ? p.puntos : p.clase === 'patrulla' ? [p.a, p.b] : p.clase === 'pendulo' ? [p.pivote] : [{ x: el.x, z: el.z }];
+      if (!zona.every(q => lejosSaltos(q.x, q.z))) mal.push(nom + ': junto a un salto');
+      if (p.clase === 'patrulla' && (p.radio > 0.9 || p.alto > 1.2)) mal.push(nom + ': demasiado grande para saltarlo');
+      if (p.clase === 'rodante' && (p.radio > 0.6 || p.periodo - p.largo / p.vel < HUECO_PELIGRO - 1e-6)) mal.push(nom + ': rueda sin hueco');
+      if (p.clase === 'pinchos' && !p.ciclo && p.fondo > 2 && p.ancho > p.anchoRuta - 3) mal.push(nom + ': ni se salta ni se rodea');
+      if (p.clase === 'pendulo') { // hueco más largo en que la cabeza no cruza el centro del camino
+        let libre = 0, mejor = 0;
+        for (let i = 0; i < 2 * p.periodo / 0.02; i++) { const e = estadoPeligro(el, i * 0.02), lat = Math.hypot(e.x - p.pivote.x, e.z - p.pivote.z); if (lat > p.radio + 0.5) { libre += 0.02; mejor = Math.max(mejor, libre); } else libre = 0; }
+        if (mejor < HUECO_PELIGRO) mal.push(nom + ': el péndulo no deja paso');
+      }
+    });
+    for (let a = 0; a < lista.length; a++) for (let b = a + 1; b < lista.length; b++) if (Math.abs(lista[a].s - lista[b].s) < 10) mal.push('peligros ' + (a + 1) + ' y ' + (b + 1) + ' demasiado juntos');
+    return mal;
+  }
+
+  function colocarPeligros(esc, n, saltos, o) {
+    const d = o.dificultad == null ? 0.5 : o.dificultad, bioma = esc.terreno.bioma;
+    const clases = (Array.isArray(o.peligros) ? o.peligros : clasesPeligroMundo(bioma)).filter(c => CLASES_PELIGRO.includes(c));
+    const cuantos = d < 0.15 ? 0 : Math.round(1 + (d - 0.15) / 0.85 * 8);
+    if (!cuantos || !clases.length) return [];
+    const rng = crearAzar(hashTexto(String(esc.terreno.gen.semilla || 1) + ':peligros:' + bioma));
+    const eje = n.eje, r2 = v => Math.round(v * 100) / 100;
+    const en = (s, lat) => { const i = Math.max(0, Math.min(eje.length - 2, Math.floor(s))), f = s - i, q = eje[i]; const x = q.x + q.tx * f - q.tz * lat, z = q.z + q.tz * f + q.tx * lat; return { x: r2(x), y: r2(alturaEn(esc, x, z)), z: r2(z) }; };
+    const ext = [];
+    for (const j of saltos.concat(...(saltos.gemas || []))) ext.push(j.desde, j.hasta);
+    // lo que no se puede tapar: salida, controles, meta, potenciadores, lanzadores, accesos y casas
+    const OCUPA = ['inicio', 'checkpoint', 'meta', 'potenciador', 'trampolin', 'geiser', 'rampa', 'escalera', 'escalera_mano', 'andamio', 'casa', 'viento', 'gema'];
+    const ocupados = esc.elementos.filter(e => OCUPA.includes(e.tipo));
+    const libre = (x, z, m) => ext.every(q => Math.hypot(q.x - x, q.z - z) >= MARGEN_PELIGRO + (m || 0)) && ocupados.every(e => Math.hypot(e.x - x, e.z - z) >= 6 + (m || 0));
+    const huecos = n.tramos.filter(tr => (tr.tipo === 'llano' || tr.tipo === 'rampa') && !tr.inicio && tr.s1 - tr.s0 >= 10);
+    const ancho = s => n.perfil(Math.min(n.total - 0.01, s), 0).ancho || n.ancho;
+    // orden de las clases: la que estrena el mundo, al menos una vez; las demás al azar
+    const nueva = clases[clases.length - 1];
+    for (let vuelta = 0; vuelta < 30; vuelta++) {
+      esc.elementos = esc.elementos.filter(e => e.tipo !== 'peligro');
+      const lista = [];
+      for (let intentos = 0; lista.length < cuantos && intentos < cuantos * 40; intentos++) {
+        const clase = intentos < 10 && !lista.some(pe => pe.el.props.clase === nueva) && clases.includes(nueva) ? nueva : clases[rng.int(0, clases.length - 1)];
+        const pool = huecos.filter(tr => clase === 'rodante' ? tr.tipo === 'rampa' && tr.h1 - tr.h0 > 1.5 && tr.s1 - tr.s0 >= 16 && !lista.some(pe => pe.tramo === tr) : clase === 'pendulo' ? tr.tipo === 'llano' : true);
+        if (!pool.length) continue;
+        const tr = pool[rng.int(0, pool.length - 1)], M = 4;
+        const s = rng.range(tr.s0 + M, tr.s1 - M);
+        if (lista.some(pe => Math.abs(pe.s - s) < 10)) continue;
+        const A = ancho(s), aspecto = (ASPECTO_PELIGRO[clase] || {})[bioma] || Object.values(ASPECTO_PELIGRO[clase])[0];
+        let el = null;
+        if (clase === 'patrulla') {
+          const L = rng.range(1.5, Math.max(1.6, Math.min(5, (tr.s1 - tr.s0) / 2 - M))), lat = rng.range(-A * 0.4, A * 0.4);
+          const s0 = Math.max(tr.s0 + M, s - L), s1 = Math.min(tr.s1 - M, s + L);
+          const a = en(s0, lat), b = en(s1, lat);
+          if (!libre(a.x, a.z) || !libre(b.x, b.z)) continue;
+          const c = en((s0 + s1) / 2, lat), dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, dl = Math.hypot(dx, dy, dz) || 1, amp = dl / 2, vel = rng.range(1.2, 1.2 + d * 1.2);
+          const radio = r2(rng.range(0.45, 0.7)), alto = r2(rng.range(0.6, 1.0));
+          el = crearElemento(esc, 'peligro', c.x, c.z, { clase, aspecto, a, b, vel: r2(vel), radio, alto, suelo: r2((a.y + b.y) / 2),
+            fase: r2(rng.next()), movimiento: { tipo: 'vaiven', eje: [r2(dx / dl), r2(dy / dl), r2(dz / dl)], amplitud: r2(amp), periodo: r2(2 * Math.PI * amp / vel), fase: 0 } });
+          el.props.movimiento.fase = el.props.fase;
+        } else if (clase === 'rodante') {
+          // baja por la rampa (contra el jugador), por el centro con un poco de vaivén lateral
+          const sA = tr.s1 - M, sB = tr.s0 + M; if (sA - sB < 8) continue;
+          const puntos = [0, 1, 2, 3].map(i => en(sA + (sB - sA) * i / 3, i === 0 || i === 3 ? 0 : rng.range(-A * 0.3, A * 0.3)));
+          if (!puntos.every(q => libre(q.x, q.z))) continue;
+          let largo = 0; for (let i = 0; i < 3; i++) largo += Math.hypot(puntos[i + 1].x - puntos[i].x, puntos[i + 1].y - puntos[i].y, puntos[i + 1].z - puntos[i].z);
+          const vel = rng.range(3, 3.5 + d * 2), periodo = largo / vel + rng.range(1.6, 3.2 - d);
+          el = crearElemento(esc, 'peligro', puntos[0].x, puntos[0].z, { clase, aspecto, puntos, largo: r2(largo), radio: r2(rng.range(0.45, 0.6)), vel: r2(vel), periodo: r2(periodo), fase: r2(rng.next()), suelo: puntos[0].y });
+          if (lista.some(pe => Math.abs(pe.s - (sA + sB) / 2) < 10)) { esc.elementos.pop(); continue; }
+          if (comprobarPeligros(esc, [{ id: el.id, s: (sA + sB) / 2 }], saltos).length) { esc.elementos.pop(); continue; }
+          lista.push({ s: (sA + sB) / 2, el, tramo: tr }); continue;
+        } else if (clase === 'pinchos') {
+          const fijo = rng.next() < 0.4, an = r2(rng.range(1.6, Math.min(A * 0.9, 4))), lat = (rng.next() < 0.5 ? 1 : -1) * rng.range(0, A - an / 2 - 1.5);
+          const q = en(s, lat); if (!libre(q.x, q.z, 1)) continue;
+          const periodo = rng.range(2.4, 3.6), fuera = Math.min(rng.range(0.35, 0.55), 1 - 1.4 / periodo);
+          el = crearElemento(esc, 'peligro', q.x, q.z, Object.assign({ clase, aspecto, ancho: an, fondo: r2(rng.range(0.8, 1.6)), alto: 0.6, suelo: q.y, anchoRuta: r2(2 * A) },
+            fijo ? {} : { ciclo: { periodo: r2(periodo), fuera: r2(fuera), fase: r2(rng.next()) } }));
+          el.rotY = Math.round(Math.atan2(eje[Math.round(s)].tx, eje[Math.round(s)].tz) * 180 / Math.PI);
+        } else if (clase === 'pendulo') {
+          const q = en(s, 0); if (!libre(q.x, q.z, 1)) continue;
+          const qq = eje[Math.round(s)], largo = rng.range(4, 4.6), periodo = rng.range(2.8, 4 - d * 0.6);
+          el = crearElemento(esc, 'peligro', q.x, q.z, { clase, aspecto, pivote: { x: q.x, y: r2(q.y + 1 + largo), z: q.z }, largo: r2(largo), amplitud: r2(rng.range(0.8, 1.15)),
+            periodo: r2(periodo), fase: r2(rng.next()), plano: [r2(-qq.tz), 0, r2(qq.tx)], radio: 0.55, suelo: q.y, poste: r2(A + 0.8) });
+        } else if (clase === 'llamarada') {
+          const radio = rng.range(0.8, 1.2), lat = (rng.next() < 0.5 ? 1 : -1) * rng.range(0, A - radio - 2.5), q = en(s, lat);
+          if (!libre(q.x, q.z, 1)) continue;
+          const periodo = rng.range(3, 4.5);
+          el = crearElemento(esc, 'peligro', q.x, q.z, { clase, aspecto, radio: r2(radio), alto: r2(rng.range(3, 5)), suelo: q.y, ciclo: { periodo: r2(periodo), fuera: r2(Math.min(rng.range(0.3, 0.45), 1 - 1.5 / periodo)), fase: r2(rng.next()) } });
+        }
+        if (!el) continue;
+        // cada uno se comprueba al ponerlo: si no se puede evitar, se quita y se prueba otro
+        if (comprobarPeligros(esc, [{ id: el.id, s }], saltos).length) { esc.elementos.pop(); continue; }
+        lista.push({ s, el, tramo: tr });
+      }
+      lista.sort((a, b) => a.s - b.s);
+      const out = lista.map(({ s, el }) => Object.assign({ id: el.id, clase: el.props.clase, s: Math.round(s * 10) / 10, x: el.x, y: el.props.suelo, z: el.z }, JSON.parse(JSON.stringify(el.props))));
+      const pr = comprobarPeligros(esc, out, saltos);
+      if (!pr.length) return out;
+    }
+    esc.elementos = esc.elementos.filter(e => e.tipo !== 'peligro'); // (no ha salido una colocación válida: sin peligros)
+    return [];
+  }
 
   // Alrededores del nivel de plataformas, siempre lejos de la ruta (a más de ~150 m: no abren atajos):
   // montañas en los bordes del mapa, dos lagos, un río que baja de las montañas al lago grande, un pueblo y bosques.
@@ -3634,7 +3792,7 @@
   }
 
   const API = {
-    FORMATO, VERSION, RPG_BASE, nivelPlataformas, decorarMundo, comprobarNivelPlataformas, saltosPlataformas, rutaJuegoPlataformas, saltoCabe, requiereSalto, HABILIDADES, HABILIDADES_MUNDO, SALTO, BIOMAS_PLATAFORMAS, PALETAS_PLATAFORMAS, MATERIALES, MATERIAL_PIEDRA, ROCAS_PARED, piedraPared, riscosEnLaderas, perfilEscalones, BIOMAS, TIPOS, GRUPOS, PLANTILLAS, TIPOS_TERRENO, TIPOS_CAMINO, ESPECIES, ESTILOS_PUEBLO, ARBOLES_GLB, MEZCLA_BIOMA, registrarArbolGlb,
+    FORMATO, VERSION, RPG_BASE, nivelPlataformas, decorarMundo, comprobarNivelPlataformas, estadoPeligro, comprobarPeligros, CLASES_PELIGRO, saltosPlataformas, rutaJuegoPlataformas, saltoCabe, requiereSalto, HABILIDADES, HABILIDADES_MUNDO, SALTO, BIOMAS_PLATAFORMAS, PALETAS_PLATAFORMAS, MATERIALES, MATERIAL_PIEDRA, ROCAS_PARED, piedraPared, riscosEnLaderas, perfilEscalones, BIOMAS, TIPOS, GRUPOS, PLANTILLAS, TIPOS_TERRENO, TIPOS_CAMINO, ESPECIES, ESTILOS_PUEBLO, ARBOLES_GLB, MEZCLA_BIOMA, registrarArbolGlb,
     mulberry32, crearAzar, crearRuido, hashTexto, clamp, lerp,
     registrarTipo, registrarPlantilla, leerRuta, escribirRuta, cfgPuebloPorDefecto, radioPueblo,
     crearVacio, crear, generarTerreno, paso, idx, xDe, aRejilla, dentro, alturaEn, sueloEn, pendienteIdx, rangoAlturas, rangoCache, olvidarRango,

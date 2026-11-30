@@ -787,6 +787,75 @@ registrarDibujo('andamio', (el) => {
   return g;
 });
 registrarDibujo('solar', () => new THREE.Group());
+// Peligros y enemigos (mundo pequeño): se mueven con Escenario.estadoPeligro(el, t), la misma función que usa el juego
+const MAT_PE = {};
+const matPe = (k, o) => MAT_PE[k] || (MAT_PE[k] = new THREE.MeshStandardMaterial(o));
+const COLOR_BICHO = { escarabajo: ['#2f4a2a', '#7a9a3a'], erizo: ['#6a4a2c', '#3a2a1a'], escorpion: ['#b8874a', '#6a4a24'], escarabajo_hielo: ['#7ab0d0', '#e8f4ff'], salamandra: ['#3a1a14', '#ff6a1a'] };
+function bicho(p) {
+  const g = new THREE.Group(), [c1, c2] = COLOR_BICHO[p.aspecto] || COLOR_BICHO.escarabajo, R = p.radio, H = p.alto;
+  const cuerpo = matPe('b1' + c1, { color: c1, roughness: 0.35, metalness: 0.15 }), detalle = matPe('b2' + c2, { color: c2, roughness: 0.6, emissive: p.aspecto === 'salamandra' ? c2 : '#000000', emissiveIntensity: p.aspecto === 'salamandra' ? 0.8 : 0 });
+  const b = malla(new THREE.SphereGeometry(1, 16, 10), cuerpo); b.scale.set(R * 0.85, H * 0.42, R); b.position.y = H * 0.45; g.add(b);
+  const cab = malla(new THREE.SphereGeometry(1, 12, 8), detalle); cab.scale.set(R * 0.45, H * 0.28, R * 0.4); cab.position.set(0, H * 0.42, R * 0.95); g.add(cab);
+  for (const sx of [-1, 1]) { const o = malla(new THREE.SphereGeometry(R * 0.09, 8, 6), matPe('ojo', { color: '#111111', roughness: 0.2 })); o.position.set(sx * R * 0.2, H * 0.5, R * 1.25); g.add(o); }
+  if (p.aspecto === 'erizo') for (let k = 0; k < 40; k++) { const u = Math.acos(1 - 1.4 * ((k + 0.5) / 40)), v = k * 2.4; const c = malla(new THREE.ConeGeometry(R * 0.07, R * 0.45, 5), detalle, false);
+    const d = new THREE.Vector3(Math.sin(u) * Math.cos(v), Math.cos(u), Math.sin(u) * Math.sin(v) * 0.9 - 0.1).normalize(); c.position.set(d.x * R * 0.85, H * 0.45 + d.y * H * 0.42, d.z * R); c.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d); g.add(c); }
+  else for (let k = 0; k < 6; k++) { const sx = k % 2 ? 1 : -1, z = (Math.floor(k / 2) - 1) * R * 0.55; const l = malla(new THREE.CylinderGeometry(R * 0.05, R * 0.04, R * 0.9, 5), detalle, false); l.position.set(sx * R * 0.95, H * 0.22, z); l.rotation.z = sx * 1.1; g.add(l); }
+  if (p.aspecto === 'escorpion') { let y = H * 0.55, z = -R * 0.9; for (let k = 0; k < 5; k++) { const sg = malla(new THREE.SphereGeometry(R * (0.22 - k * 0.02), 8, 6), cuerpo); y += H * 0.16; z -= R * (k < 3 ? 0.22 : -0.1); sg.position.set(0, y, z); g.add(sg); }
+    for (const sx of [-1, 1]) { const pz = malla(new THREE.SphereGeometry(1, 8, 6), detalle); pz.scale.set(R * 0.22, R * 0.12, R * 0.32); pz.position.set(sx * R * 0.55, H * 0.35, R * 1.45); g.add(pz); } }
+  return g;
+}
+function bolaRodante(p) {
+  const R = p.radio;
+  if (p.aspecto === 'roca' || p.aspecto === 'roca_lava') { const m = malla(geoRocaForma('canto', 1), p.aspecto === 'roca_lava' ? matPe('lava', { color: '#2a2220', roughness: 0.9, emissive: '#ff4a10', emissiveIntensity: 0.08 }) : materialRoca('granito')); m.scale.setScalar(R * 1.1); return m; }
+  if (p.aspecto === 'bola_nieve') return malla(new THREE.IcosahedronGeometry(R, 2), matPe('nieve', { color: '#f4f8ff', roughness: 0.85 }));
+  if (p.aspecto === 'rodadora') return new THREE.Mesh(new THREE.IcosahedronGeometry(R, 2), matPe('rodadora', { color: '#9a7a4a', wireframe: true }));
+  const g = new THREE.Group(), cuerpo = malla(new THREE.SphereGeometry(R * 0.8, 14, 10), matPe('castana', { color: '#7a9a3a', roughness: 0.7 })); g.add(cuerpo);
+  for (let k = 0; k < 60; k++) { const u = Math.acos(1 - 2 * (k + 0.5) / 60), v = k * 2.4, d = new THREE.Vector3(Math.sin(u) * Math.cos(v), Math.cos(u), Math.sin(u) * Math.sin(v)); const c = malla(new THREE.ConeGeometry(R * 0.06, R * 0.4, 4), matPe('puas', { color: '#a8b84a' }), false); c.position.copy(d).multiplyScalar(R * 0.85); c.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d); g.add(c); }
+  return g;
+}
+const COLOR_PINCHO = { madera: '#8a6a44', cactus: '#5a7a3a', hielo: '#bfe4ff', obsidiana: '#1d1a24' };
+registrarDibujo('peligro', (el, ctx) => {
+  const p = el.props, g = new THREE.Group(), y0 = ctx.baseY, rel = (x, y, z) => new THREE.Vector3(x - el.x, y - y0, z - el.z);
+  if (p.clase === 'patrulla') {
+    const b = bicho(p); g.add(b);
+    const ang = Math.atan2(p.movimiento.eje[0], p.movimiento.eje[2]);
+    g.userData.animar = t => { const e = E.estadoPeligro(el, t); b.position.copy(rel(e.x, e.y - p.alto / 2, e.z)); b.rotation.y = ang + e.giro; b.position.y += Math.abs(Math.sin(t * 9)) * 0.04; };
+  } else if (p.clase === 'rodante') {
+    const b = bolaRodante(p); g.add(b);
+    const A = p.puntos[0], Z = p.puntos[p.puntos.length - 1], dir = new THREE.Vector3(Z.x - A.x, 0, Z.z - A.z).normalize(), eje = new THREE.Vector3(0, 1, 0).cross(dir).normalize();
+    g.userData.animar = t => { const e = E.estadoPeligro(el, t); b.visible = e.visible; if (!e.visible) return; b.position.copy(rel(e.x, e.y, e.z)); b.quaternion.setFromAxisAngle(eje, e.giro); };
+  } else if (p.clase === 'pinchos') {
+    const pin = new THREE.Group(), col = COLOR_PINCHO[p.aspecto] || COLOR_PINCHO.madera, mt = matPe('pin' + col, { color: col, roughness: p.aspecto === 'hielo' ? 0.15 : 0.6, metalness: p.aspecto === 'obsidiana' ? 0.3 : 0, transparent: p.aspecto === 'hielo', opacity: p.aspecto === 'hielo' ? 0.85 : 1 });
+    const nx = Math.max(2, Math.round(p.ancho / 0.35)), nz = Math.max(2, Math.round(p.fondo / 0.35));
+    for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) { const c = malla(new THREE.ConeGeometry(0.13, p.alto * (0.8 + ((i * 7 + j * 3) % 5) * 0.08), 5), mt); c.position.set(-p.ancho / 2 + (i + 0.5) * p.ancho / nx, p.alto / 2, -p.fondo / 2 + (j + 0.5) * p.fondo / nz); pin.add(c); }
+    const base = malla(new THREE.BoxGeometry(p.ancho + 0.2, 0.08, p.fondo + 0.2), matPe('basePin', { color: '#3a332c', roughness: 0.9 })); base.position.y = 0.02; g.add(base, pin);
+    if (p.ciclo) g.userData.animar = t => { const c = p.ciclo, u = ((t / c.periodo + (c.fase || 0)) % 1 + 1) % 1, fuera = u < c.fuera, aviso = !fuera && (1 - u) * c.periodo < 0.35;
+      const obj = fuera ? 0 : aviso ? -p.alto * 0.7 : -p.alto * 1.05; pin.position.y += (obj - pin.position.y) * 0.5; };
+  } else if (p.clase === 'pendulo') {
+    const plano = new THREE.Vector3(p.plano[0], 0, p.plano[2]), piv = rel(p.pivote.x, p.pivote.y, p.pivote.z), madera = matFoto('madera/t08', '#ffffff');
+    const pie = piv.clone().addScaledVector(plano, p.poste || 6), altoPoste = piv.y + 0.4;
+    const poste = malla(new THREE.CylinderGeometry(0.22, 0.28, altoPoste, 8), madera); poste.position.set(pie.x, altoPoste / 2, pie.z); g.add(poste);
+    const viga = malla(new THREE.BoxGeometry(0.3, 0.3, (p.poste || 6) + 0.6), madera); viga.position.copy(piv.clone().addScaledVector(plano, (p.poste || 6) / 2)).setY(piv.y + 0.25); viga.lookAt(viga.position.clone().add(plano).setY(viga.position.y)); g.add(viga);
+    const brazo = new THREE.Group(); brazo.position.copy(piv); g.add(brazo);
+    const cuerda = malla(new THREE.CylinderGeometry(0.05, 0.05, p.largo, 6), matPe('cuerda', { color: '#5a4a34' }), false); cuerda.position.y = -p.largo / 2; brazo.add(cuerda);
+    const tg = new THREE.Vector3(0, 1, 0).cross(plano).normalize();
+    let cabeza;
+    if (p.aspecto === 'hacha') { cabeza = malla(new THREE.BoxGeometry(0.12, 1.1, 1.3), matPe('acero', { color: '#8a8f96', metalness: 0.8, roughness: 0.3 })); cabeza.lookAt(plano); }
+    else { cabeza = malla(uvEnMetros(new THREE.CylinderGeometry(p.radio, p.radio, 2 * p.radio + 0.2, 12), 1), p.aspecto === 'tronco_helado' ? matPe('hielo2', { color: '#d8ecff', roughness: 0.3 }) : madera); cabeza.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), tg); }
+    cabeza.position.y = -p.largo; brazo.add(cabeza);
+    const ejeGiro = new THREE.Vector3(0, -1, 0).cross(plano).normalize();
+    g.userData.animar = t => { const e = E.estadoPeligro(el, t); brazo.quaternion.setFromAxisAngle(ejeGiro, e.giro); };
+  } else if (p.clase === 'llamarada') {
+    for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2, m = malla(geoRocaForma('canto', k % 3), matPe('lava', { color: '#2a2220', roughness: 0.9, emissive: '#ff4a10', emissiveIntensity: 0.08 })); m.scale.setScalar(0.35 + (k % 3) * 0.08); m.position.set(Math.cos(a) * p.radio, 0.1, Math.sin(a) * p.radio); g.add(m); }
+    const brasa = new THREE.Mesh(new THREE.CircleGeometry(p.radio * 0.9, 16).rotateX(-Math.PI / 2), matPe('brasa', { color: '#401008', emissive: '#ff5a10', emissiveIntensity: 1.2 })); brasa.position.y = 0.05; g.add(brasa);
+    const fuego = new THREE.Mesh(new THREE.ConeGeometry(p.radio, 1, 14, 1, true).translate(0, 0.5, 0), new THREE.MeshBasicMaterial({ color: '#ffb03a', transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+    const nucleo = new THREE.Mesh(new THREE.ConeGeometry(p.radio * 0.55, 1, 10, 1, true).translate(0, 0.5, 0), new THREE.MeshBasicMaterial({ color: '#fff2b0', transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
+    g.add(fuego, nucleo);
+    g.userData.animar = t => { const e = E.estadoPeligro(el, t), h = e.activo ? p.alto * (0.9 + Math.sin(t * 23) * 0.1) : 0.001; fuego.scale.set(1 + Math.sin(t * 17) * 0.06, h, 1); nucleo.scale.set(1, h * 0.7, 1); fuego.visible = nucleo.visible = e.activo; brasa.material.emissiveIntensity = e.activo ? 1.6 : 0.7 + Math.sin(t * 5) * 0.2; };
+  }
+  if (g.userData.animar) g.userData.animar(ctx.tiempo ? ctx.tiempo() : 0);
+  return g;
+});
 // Adornos (solo se ven): con las fotos de la biblioteca y colores apagados. Los de detalle 2 no se dibujan en calidad baja.
 const MAT_AD = {};
 const matAd = (k, f) => MAT_AD[k] || (MAT_AD[k] = f());

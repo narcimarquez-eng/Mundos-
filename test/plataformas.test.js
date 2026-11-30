@@ -392,3 +392,34 @@ test('mundo pequeño: semillas lejanas dan comienzos, finales y cumbres distinto
   assert.ok(comienzos.size >= 4, 'comienzos: ' + [...comienzos].join(' | '));
   assert.ok(formas.size >= 2, 'cumbres: ' + [...formas].join(' | '));
 });
+
+test('mundo pequeño: peligros y enemigos (evitables, lejos de los saltos, crecen con la dificultad)', () => {
+  const nada = E.crear({ plantilla: 'plataformas', semilla: 1000, dificultad: 0.1, mundo: true, id: 'p' });
+  assert.deepStrictEqual(nada.juego.peligros, []);
+  assert.ok(!E.crear({ plantilla: 'plataformas', semilla: 1000, dificultad: 1, id: 'p' }).juego.peligros, 'sin mundo no hay peligros');
+  const vistos = new Set();
+  for (const [bioma, nueva] of [['templado', 'patrulla'], ['otono', 'rodante'], ['desierto', 'pinchos'], ['nevado', 'pendulo'], ['volcanico', 'llamarada']]) {
+    const esc = E.crear({ plantilla: 'plataformas', semilla: 1000, bioma, dificultad: 0.9, mundo: true, id: 'p' }), j = esc.juego;
+    assert.ok(j.peligros.length >= 2, bioma + ': ' + j.peligros.length + ' peligros');
+    assert.deepStrictEqual(E.comprobarPeligros(esc, j.peligros, j.saltos), [], bioma);
+    const permitidas = E.CLASES_PELIGRO.slice(0, E.CLASES_PELIGRO.indexOf(nueva) + 1);
+    for (const p of j.peligros) {
+      vistos.add(p.clase);
+      assert.ok(permitidas.includes(p.clase), bioma + ': ' + p.clase + ' aún no toca');
+      const el = esc.elementos.find(e => e.id === p.id);
+      assert.ok(el && el.tipo === 'peligro');
+      // la función del tiempo: la patrulla no sale de a–b; el rodante desaparece al acabar; los ciclos dejan ≥ 1,2 s
+      for (let t = 0; t < 20; t += 0.05) {
+        const e = E.estadoPeligro(el, t);
+        if (p.clase === 'patrulla') assert.ok(Math.min(Math.hypot(e.x - p.a.x, e.z - p.a.z), Math.hypot(e.x - p.b.x, e.z - p.b.z)) <= Math.hypot(p.a.x - p.b.x, p.a.z - p.b.z) + 0.05);
+        if (p.clase === 'rodante' && e.visible) assert.ok(e.y >= Math.min(...p.puntos.map(q => q.y)) && e.y <= Math.max(...p.puntos.map(q => q.y)) + p.radio + 1e-6);
+      }
+      if (p.ciclo) assert.ok((1 - p.ciclo.fuera) * p.ciclo.periodo >= 1.2 - 1e-9);
+    }
+  }
+  assert.deepStrictEqual([...vistos].sort(), [...E.CLASES_PELIGRO].sort());
+  // con peligros, el nivel es el mismo que sin ellos (se ponen con otro azar sobre el nivel ya hecho)
+  const a = E.crear({ plantilla: 'plataformas', semilla: 1000, dificultad: 0.9, mundo: true, id: 'p' }), b = E.crear({ plantilla: 'plataformas', semilla: 1000, dificultad: 0.9, mundo: true, id: 'p', peligros: [] });
+  assert.deepStrictEqual(a.juego.ruta, b.juego.ruta);
+  assert.deepStrictEqual(b.juego.peligros, []);
+});

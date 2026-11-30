@@ -93,6 +93,7 @@ Los puntos son de control: la línea real es una curva Catmull-Rom que pasa por 
 | `andamio` | punto | `ancho × fondo` girado `rotY`; tablones de `grosor` a las alturas `niveles` (m sobre el suelo, separados ≤ 2 m), que se atraviesan desde abajo. |
 | `solar` | punto | Solar reservado (`huella`): el pueblo no pone allí casas, calles ni árboles. No se dibuja. |
 | `gema` | punto | `orden, color, tam`. Coleccionable de los desvíos del mundo pequeño (a `y` m sobre el suelo, como la moneda). |
+| `peligro` | punto | Peligro o enemigo del mundo pequeño: `clase` (`rodante`, `pinchos`, `patrulla`, `pendulo`, `llamarada`), `aspecto` (según el bioma) y los datos de su clase; ver «Peligros y enemigos». Solo se dibuja: el juego hace el choque con `Escenario.estadoPeligro`. |
 | `adorno` | punto | Decoración que solo se ve (sin sólido ni colisión): `tipo` (`valla`, `murete`, `ruina`, `carro`, `pozo`, `farol`, `tendedero`, `banderines`, `seta`, `tronco`, `hito`, `cantos`, `huesos`, `fumarola`, `cactus`), `largo` (m, para vallas, muretes, ruinas, cuerdas y troncos), `detalle` (1 siempre; 2 no se dibuja en calidad baja) y `semilla`. La plantilla de plataformas en el mundo pequeño los pone fuera de la parte pisable. |
 | `inicio` | punto | `color`. Salida del jugador, mirando a `rotY`. |
 | `meta` | punto | `ancho, alto`. Arco de meta. |
@@ -114,6 +115,34 @@ movimiento. En el instante `t` (s), con `w = 2π · (t / periodo + fase)`:
 - `circular`: centro + (`amplitud` · cos(w), 0, `amplitud` · sen(w)) (círculo horizontal).
 
 `props.cae = s`: al pisarla cae a los `s` segundos y vuelve a su sitio a los 4 s.
+
+### Peligros y enemigos
+Elementos `peligro` (solo con `mundo: true`). Su estado en el instante `t` (s desde el inicio de la partida, el mismo reloj
+que las plataformas móviles) lo da `Escenario.estadoPeligro(el, t)` → `{ visible, activo, x, y, z, giro }`, función pura que
+usan el dibujo y el juego. `frac(v) = v − ⌊v⌋`. `props.suelo` es la altura del suelo (m) en la posición del elemento.
+- **`patrulla`** (bicho que va y viene): `a`, `b` (`{x, y, z}` sobre el suelo), `vel` (m/s), `radio`, `alto`, `fase` y
+  `movimiento = { tipo: 'vaiven', eje, amplitud, periodo, fase }` con la fórmula de las plataformas: la posición del elemento es
+  el centro de `a`–`b` y, con `w = 2π · (t / periodo + fase)`, el bicho está en centro + `eje` · `amplitud` · sen(w)
+  (`eje` unitario en 3D, sigue la cuesta; `periodo = 2π · amplitud / vel`). `y` es el centro del cuerpo
+  (`suelo + eje.y · amplitud · sen(w) + alto / 2`); `giro` = 0 si va hacia `b` (cos(w) ≥ 0) y π si vuelve. Radio ≤ 0,7 m y
+  alto ≤ 1 m: se salta por encima o se rodea; si se le cae encima, rebota y el juego lo quita (por `id`).
+- **`rodante`** (roca, castaña, rodadora, bola de nieve, roca de lava): `puntos` (`[{x, y, z}]`, sobre el suelo, de arriba abajo de
+  una rampa), `largo` (m del recorrido), `radio` (≤ 0,6), `vel`, `periodo`, `fase`. Con `d = vel · frac(t / periodo + fase) · periodo`:
+  si `d > largo`, no está (`visible: false`); si no, el centro está a `d` m de `puntos[0]` por la polilínea, `radio` m por encima;
+  `giro = d / radio` (lo que ha rodado). `periodo ≥ largo / vel + 1,2`: entre una y la siguiente hay al menos 1,2 s libres.
+- **`pinchos`**: `ancho` (X local), `fondo` (Z local, a lo largo de la ruta), `alto` (0,6), `rotY` del elemento, `anchoRuta` y,
+  si salen y se esconden, `ciclo = { periodo, fuera, fase }`: activos si `frac(t / periodo + fase) < fuera` (sin `ciclo`, siempre).
+  Fijos solo si se saltan (fondo ≤ 1,6 m) o se rodean (ancho ≤ 90 % de la media anchura del camino).
+- **`pendulo`** (tronco u hacha): `pivote` (`{x, y, z}`), `largo`, `amplitud` (rad), `periodo`, `fase`, `plano` (`[dx, 0, dz]`
+  unitario, de lado a lado del camino), `radio` de la cabeza y `poste` (m del pivote al poste). Con
+  `θ = amplitud · sen(2π · (t / periodo + fase))`, la cabeza está en `pivote + plano · largo · sen θ − (0, largo · cos θ, 0)`; `giro = θ`.
+- **`llamarada`** (solo volcánico): `radio`, `alto` (del chorro), `ciclo` como los pinchos: quema mientras está activa (cilindro
+  de `radio` y `alto` desde el suelo).
+
+Todos están en llanos o rampas, a ≥ 5 m de los dos bordes de cada salto obligatorio (y de los de las gemas), a ≥ 6 m de la
+salida, los controles, la meta, los potenciadores, lanzadores y accesos, y a ≥ 10 m unos de otros. Los ciclos dejan ≥ 1,2 s
+libres; el péndulo deja ≥ 1,2 s seguidos con la cabeza fuera del centro del camino. `Escenario.comprobarPeligros(esc, lista,
+saltos)` lo comprueba (lista vacía = bien).
 
 Opciones de la escena 3D que tocan a esto: `detalleTerreno` (`'completo'` por defecto o `'adaptativo'`: terreno por trozos con
 detalle según la distancia a la cámara; ver el README). El reloj `t` de los dibujos (plataformas, géiseres) es la opción `tiempo()` de la escena 3D (`new Escena3D({ …, tiempo: () => segundos })`;
@@ -245,6 +274,13 @@ Saltos con habilidad: `pared` (chimenea) lleva `ancho` (medido en el terreno) y 
 dos paredes, de abajo a arriba entre `desde.y` y `hasta.y`); `tobogan` va de lo alto a lo bajo de la canaleta (`subida`
 negativa) con su `superficie` (`hielo` en la nieve, `arena` en el desierto, `barro` en los demás), que es además un
 elemento `zona_deslizar`.
+
+**`peligros`** (mundo pequeño): la lista de los peligros en el orden de la ruta, `{ id, clase, s, x, y, z, …props }` (`s`, m
+por la ruta; `y`, el suelo; con todos los datos de su clase, ver «Peligros y enemigos»). Ninguno con `dificultad < 0,15`;
+luego crecen con ella (hasta 9 con 1, según el sitio andable que haya). Cada mundo estrena una clase, como las habilidades: prado
+`patrulla`; otoño, + `rodante`; desierto, + `pinchos`; nieve, + `pendulo`; volcán, + `llamarada`. Con la opción
+`peligros: [clases]` de `Escenario.crear` se eligen a mano (`[]`, ninguno). Se ponen con su propio azar sobre el nivel ya
+comprobado: la ruta, los saltos y el decorado son los mismos con peligros que sin ellos.
 
 **`tramos`**: los trozos del recorrido, en orden: `{ tipo, s0, s1, h0, h1 }` (de `s0` a `s1` m de la ruta; altura del suelo
 al entrar y al salir). En el mundo pequeño, el último (la cumbre) lleva además `cumbre`: `meseta`, `pico` o `mirador`. `tipo`: `llano`, `rampa`, `escalones`, `grieta`, `abismo`, `pilares`, `rio`, `poza`, `muro` o, en el mundo pequeño, `tejados`

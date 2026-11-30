@@ -15,7 +15,8 @@ const E = require(workerData.core);
 const { bioma, d, n, habilidades } = workerData, finales = {}, comienzos = new Set(), malos = [];
 for (let k = 0; k < n; k++) {
   const sem = 1000 + k * 48611;
-  const j = E.crear({ plantilla: 'plataformas', semilla: sem, bioma, dificultad: d, mundo: true, habilidades }).juego;
+  const esc = E.crear({ plantilla: 'plataformas', semilla: sem, bioma, dificultad: d, mundo: true, habilidades }), j = esc.juego;
+  const malPeligros = E.comprobarPeligros(esc, j.peligros, j.saltos);
   const noL = j.tramos.filter(t => t.tipo !== 'llano');
   const f = noL.slice(-3).map(t => t.tipo).join(' > ');
   finales[f] = (finales[f] || 0) + 1;
@@ -23,6 +24,7 @@ for (let k = 0; k < n; k++) {
   comienzos.add(noL.slice(i + 1, i + 4).map(t => t.tipo).join(' > '));
   // ningún llano ni rampa sin suelo (el decorado no puede haber movido el terreno de la ruta)
   const sinSuelo = j.ruta.filter(q => q.y == null && j.tramos.some(t => (t.tipo === 'llano' || t.tipo === 'rampa') && q.s > t.s0 + 1 && q.s < t.s1 - 1));
+  if (malPeligros.length) malos.push(sem + ' (peligros: ' + malPeligros.join('; ') + ')');
   if (!j.jugable || sinSuelo.length) malos.push(sem + (sinSuelo.length ? ' (sin suelo en s = ' + sinSuelo[0].s + ')' : ''));
 }
 parentPort.postMessage({ bioma, d, hab: !!habilidades, finales, comienzos: [...comienzos], malos });
