@@ -126,7 +126,7 @@ function comprobarRuta(esc) {
     for (const k of ['x', 'z']) assert.strictEqual(Math.round(q[k] * 100) / 100, q[k], 'redondeo a cm');
   });
   assert.ok(j.ruta.filter(q => q.y !== null).length > j.ruta.length * 0.4, 'la ruta tiene suelo (null: tajos y agua)');
-  const TIPOS_SALTO = ['grieta', 'abismo', 'pilares', 'rio', 'poza', 'muro', 'escalon', 'tejados', 'moviles', 'trampolin', 'geiser', 'tirolina', 'nado', 'pared', 'tobogan', 'planeo', 'acceso', 'andamio'];
+  const TIPOS_SALTO = ['grieta', 'abismo', 'pilares', 'rio', 'poza', 'muro', 'escalon', 'tejados', 'moviles', 'trampolin', 'geiser', 'tirolina', 'nado', 'pared', 'tobogan', 'planeo', 'acceso', 'andamio', 'apilado'];
   for (const sa of j.saltos) {
     assert.ok(TIPOS_SALTO.includes(sa.tipo), sa.tipo);
     for (const p of [sa.desde, sa.hasta]) for (const k of ['x', 'y', 'z']) assert.strictEqual(typeof p[k], 'number');
@@ -249,7 +249,15 @@ test('mundo pequeño: jugable, tejados con sólidos, tres gemas alcanzables y el
     assert.strictEqual(st.length, casas.length, 'de tejado en tejado y del último al muro');
     // a la primera casa se sube por su acceso (rampa, escalera, escalera de mano o andamio), desde la calle
     const acc = j.saltos.find(s => s.tipo === 'acceso');
-    assert.ok(acc && ['rampa', 'escalera', 'escalera_mano', 'andamio'].includes(acc.medio), msg + ': sin acceso');
+    assert.ok(acc && ['rampa', 'escalera', 'escalera_mano', 'andamio', 'cajas', 'carro', 'porche', 'pacas', 'huerto', 'pozo', 'balcon'].includes(acc.medio), msg + ': sin acceso');
+    assert.ok(['frente', 'costado', 'esquina'].includes(acc.lado));
+    const ap = esc.elementos.find(e => e.tipo === 'apilado');
+    if (ap) { // piezas apiladas: peldaños de ≤ 2,1 m sin hueco, cada pieza con su sólido, y la última a la altura de la azotea
+      const pasos = j.saltos.filter(s => s.tipo === 'apilado');
+      assert.strictEqual(pasos.length, ap.props.piezas.length + 1);
+      assert.ok(pasos.every(s => s.subida <= 2.1 + 1e-9 && s.distancia <= 0.6 + 1e-9 && E.saltoCabe(s, j.habilidades)), msg + ': peldaños de la entrada');
+      assert.ok(ap.props.piezas.every((q, k) => j.solidos.some(so => so.id === ap.id + ':' + k)));
+    }
     assert.ok(acc.subida >= 3.5 && Math.abs(acc.hasta.y - j.solidos.find(so => so.id === casas[0].id).arriba) < 0.05, 'el acceso llega a la primera azotea');
     if (acc.medio === 'andamio') assert.ok(j.saltos.filter(s => s.tipo === 'andamio').every(s => s.distancia === 0 && s.subida <= 2));
     if (acc.medio === 'rampa' || acc.medio === 'escalera') assert.ok(j.solidos.some(so => so.forma === 'rampa' && Math.abs(so.arriba - so.abajo - acc.subida) < 0.05));

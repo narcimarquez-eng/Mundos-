@@ -90,6 +90,7 @@ Los puntos son de control: la línea real es una curva Catmull-Rom que pasa por 
 | `potenciador` | punto | `tipo` (`doble_salto`: pluma, `velocidad`: botas, `iman`: brújula, `planeador`: cometa) y `duracion` (s). Flota a `y` m. |
 | `escalera` | punto | Escalera de piedra adosada: `ancho` × `largo`, sube `alto` hacia su +Z local (como `rampa`), con peldaños; `textura`. Para chocar, una rampa. |
 | `escalera_mano` | punto | `ancho, alto`. (x, z) = pie de la fachada; `rotY` = hacia donde mira (el lado desde el que se sube). Se trepa empujando hacia ella y se pasa arriba al llegar. |
+| `apilado` | punto | Entrada apilada a una casa: `medio`, `lado` y `piezas: [{ x, z (centro, en el mundo), ancho, fondo (ejes del elemento, girado rotY), alto (de la calle a lo alto), aspecto }]` con `aspecto` `caja`, `barril`, `paca`, `carro`, `toldo`, `tejadillo`, `brocal`, `muro`, `peldano` o `balcon`. Se pisa lo alto de cada pieza. |
 | `andamio` | punto | `ancho × fondo` girado `rotY`; tablones de `grosor` a las alturas `niveles` (m sobre el suelo, separados ≤ 2 m), que se atraviesan desde abajo. |
 | `solar` | punto | Solar reservado (`huella`): el pueblo no pone allí casas, calles ni árboles. No se dibuja. |
 | `gema` | punto | `orden, color, tam`. Coleccionable de los desvíos del mundo pequeño (a `y` m sobre el suelo, como la moneda). |
@@ -226,9 +227,14 @@ andamio + `:` + número de tablón).
 (`cfg.rotation`), una de sus salidas va por ella y la ruta dentro de su terreno queda reservada (`huella` de la salida, las
 casas, el acceso y elementos `solar`), así que las casas del pueblo quedan a los lados, entre las de los tejados, que llevan su
 estilo (paredes y tejas). La primera casa (3,6–4,4 m) se sube por un acceso que cambia con la semilla: rampa, escalera de
-piedra, escalera de mano o andamio. En `saltos`, primero `{ tipo: 'acceso', medio: 'rampa'|'escalera'|'escalera_mano'|'andamio',
-desde (el pie, en la calle), hasta (encima de la primera azotea), distancia, subida }`; con andamio, antes, cada tablón como
-`{ tipo: 'andamio', distancia: 0, subida ≤ 2 }`. Después, de tejado en tejado y del último al muro de roca.
+piedra, escalera de mano, andamio o piezas apiladas (elemento `apilado`: `cajas` y barriles, `carro` con toldo, `porche`,
+`pacas` de paja, `huerto` (peldaños y muro), `pozo` con tejadillo o `balcon`), estas de frente, por el `costado` o en la
+`esquina` de la casa. En `saltos`, con piezas apiladas, primero cada peldaño como `{ tipo: 'apilado', medio, desde, hasta,
+distancia (de la calle a la primera, 0,6 m; entre piezas, 0: se tocan), subida ≤ 2,1 }` (de la calle a la primera pieza, de
+pieza en pieza y de la última a la azotea); con andamio, cada tablón como `{ tipo: 'andamio', distancia: 0, subida ≤ 2 }`. Luego
+`{ tipo: 'acceso', medio, lado: 'frente'|'costado'|'esquina', desde (el pie, en la calle), hasta (encima de la primera azotea),
+distancia, subida }`. Cada pieza apilada es un sólido `{ id: '<id>:<k>', forma: 'caja', … }` (el toldo, el tejadillo y el balcón,
+finos y `atravesable` desde abajo). Después, de tejado en tejado y del último al muro de roca.
 
 **`gemas`**: tres por nivel, fuera de la ruta. `desde` es el punto del eje (`s`, en la lista `ruta`) del que sale el ramal, a la
 altura del suelo; `saltos` (tipo `gema`, mismo formato) va del borde lateral del suelo a los islotes, y la gema está sobre el último.
