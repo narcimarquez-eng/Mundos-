@@ -1033,6 +1033,37 @@ registrarDibujo('adorno', (el, ctx) => {
       g.userData.animar = t => { for (let k = 0; k < n; k++) { const f = (t * 0.12 + sem[k][1]) % 1; pos[k * 3] = sem[k][0] * (0.4 + f * 1.6); pos[k * 3 + 1] = 0.3 + f * 4; pos[k * 3 + 2] = sem[k][2] * (0.4 + f * 1.6); } geo.attributes.position.needsUpdate = true; };
       g.userData.animar(0); break;
     }
+    case 'grada': { // gradas de cuatro filas a lo largo de x (suben hacia +z), con público sencillo de colores
+      const n = 4, fondo = 0.9, altoF = 0.55, hormigon = matAd('grada', () => new THREE.MeshStandardMaterial({ color: '#8f8a80', roughness: 0.9 }));
+      for (let k = 0; k < n; k++) { const b = caja(L, altoF * (k + 1), fondo, hormigon, 0, altoF * (k + 1) / 2, -n * fondo / 2 + (k + 0.5) * fondo); b.castShadow = true; }
+      const ROPA = ['#c0392b', '#2e86c1', '#f1c40f', '#27ae60', '#8e44ad', '#e67e22', '#ecf0f1', '#34495e'];
+      for (let k = 0; k < n; k++) for (let x = -L / 2 + 0.4; x < L / 2 - 0.3; x += 0.7) {
+        if (rnd() < 0.25) continue;
+        const z = -n * fondo / 2 + (k + 0.5) * fondo, y = altoF * (k + 1), c = ROPA[Math.floor(rnd() * ROPA.length)];
+        const cuerpo = malla(new THREE.CylinderGeometry(0.17, 0.2, 0.55, 6), matAd('ropa' + c, () => new THREE.MeshStandardMaterial({ color: c, roughness: 0.9 })), false); cuerpo.position.set(x + (rnd() - 0.5) * 0.15, y + 0.28, z); g.add(cuerpo);
+        const cab = malla(new THREE.SphereGeometry(0.13, 8, 6), matAd('piel', () => new THREE.MeshStandardMaterial({ color: '#d9a77c', roughness: 0.8 })), false); cab.position.set(cuerpo.position.x, y + 0.68, z); g.add(cab);
+      }
+      // techo de lona sobre la última fila
+      const lona = caja(L + 0.4, 0.06, n * fondo * 0.6, matAd('lona', () => new THREE.MeshStandardMaterial({ color: '#d35400', roughness: 0.9 })), 0, altoF * n + 2.3, n * fondo * 0.2); lona.rotation.x = -0.12;
+      for (const sx of [-1, 1]) caja(0.1, altoF * n + 2.3, 0.1, matAd('hierro', () => null) || madera, sx * (L / 2 + 0.1), (altoF * n + 2.3) / 2, n * fondo / 2 - 0.1);
+      break;
+    }
+    case 'foco': { // poste alto con un foco que mira hacia +z (el plató)
+      cil(0.08, 0.12, 6, matAd('hierro', () => new THREE.MeshStandardMaterial({ color: '#2a2a2a', metalness: 0.6, roughness: 0.5 })), 0, 3, 0, 8);
+      const cabeza = caja(0.7, 0.45, 0.35, matAd('hierro', () => null), 0, 6.1, 0.15); cabeza.rotation.x = 0.5;
+      const luz = caja(0.6, 0.35, 0.04, matAd('focoLuz', () => new THREE.MeshStandardMaterial({ color: '#fff6d8', emissive: '#fff2c0', emissiveIntensity: 2 })), 0, 6.0, 0.34); luz.rotation.x = 0.5; luz.castShadow = false;
+      break;
+    }
+    case 'arco': { // arco de prueba: dos postes, travesaño con franjas y el número encima
+      const W = L || 12, H = 5.5, COL = ['#e74c3c', '#f1c40f', '#3498db', '#2ecc71'];
+      for (const sx of [-1, 1]) cil(0.22, 0.25, H, matAd('arcoPoste', () => new THREE.MeshStandardMaterial({ color: '#ecf0f1', roughness: 0.6 })), sx * W / 2, H / 2, 0, 10);
+      const nf = 8; for (let i = 0; i < nf; i++) caja(W / nf, 0.6, 0.25, matAd('arco' + (i % 4), () => new THREE.MeshStandardMaterial({ color: COL[i % 4], roughness: 0.7 })), -W / 2 + (i + 0.5) * W / nf, H - 0.3, 0);
+      const cv = document.createElement('canvas'); cv.width = cv.height = 128; const cx = cv.getContext('2d');
+      cx.fillStyle = '#1d2a3a'; cx.beginPath(); cx.arc(64, 64, 60, 0, Math.PI * 2); cx.fill(); cx.fillStyle = '#ffffff'; cx.font = 'bold 72px sans-serif'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText(String(p.numero || ''), 64, 68);
+      const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+      const num = new THREE.Mesh(new THREE.CircleGeometry(0.9, 24), new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide })); num.position.set(0, H + 0.8, 0); g.add(num);
+      break;
+    }
     case 'cactus': {
       const verde = matAd('cactus', () => new THREE.MeshStandardMaterial({ color: '#5a6e3e', roughness: 0.8 })), H = 1.6 + rnd() * 1.6;
       cil(0.18, 0.2, H, verde, 0, H / 2, 0, 10);

@@ -1129,7 +1129,7 @@ $('nv-crear').addEventListener('click', async ev => {
   const tam = parseInt($('nv-tam').value, 10) || undefined, res = parseInt($('nv-res').value, 10), semilla = parseInt($('nv-semilla').value, 10) || undefined;
   const plat = plantillaElegida === 'plataformas' || plantillaElegida === 'mundo-plataformas';
   const extra = plat ? { bioma: $('nv-bioma').value, dificultad: $('nv-dificultad').value === '' ? null : +$('nv-dificultad').value } : {};
-  if (plantillaElegida === 'mundo-plataformas') { if ($('nv-forma').value) extra.forma = $('nv-forma').value; if ($('nv-peligros').value === 'no') extra.peligros = []; }
+  if (plantillaElegida === 'mundo-plataformas') { if ($('nv-forma').value) extra.forma = $('nv-forma').value; if ($('nv-peligros').value === 'no') extra.peligros = []; if ($('nv-pruebas').value === 'si') extra.pruebas = true; }
   const nuevo = E.crear(Object.assign({ plantilla: plantillaElegida, nombre: $('nv-nombre').value.trim() || undefined, tam, res, semilla }, extra));
   $('dlg-nuevo').close();
   abrirEscenario(nuevo);

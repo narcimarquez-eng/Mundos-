@@ -293,7 +293,7 @@
   // con calidad media o alta (en el móvil no se dibuja).
   const ADORNOS = [['valla', 'Valla de madera'], ['murete', 'Murete de piedra'], ['ruina', 'Ruina'], ['carro', 'Carro'], ['pozo', 'Pozo'], ['farol', 'Farol'],
     ['tendedero', 'Tendedero'], ['banderines', 'Banderines'], ['seta', 'Setas'], ['tronco', 'Tronco caído'], ['hito', 'Hito de piedras'], ['cantos', 'Cantos'],
-    ['huesos', 'Huesos'], ['fumarola', 'Fumarola'], ['cactus', 'Cactus']];
+    ['huesos', 'Huesos'], ['fumarola', 'Fumarola'], ['cactus', 'Cactus'], ['grada', 'Grada con público'], ['foco', 'Poste con foco'], ['arco', 'Arco de prueba']];
   registrarTipo({ id: 'adorno', nombre: 'Adorno', icono: '🪵', grupo: 'naturaleza', props: { tipo: 'tronco', largo: 4, detalle: 1, semilla: 1 },
     campos: [{ k: 'tipo', n: 'Tipo', t: 'sel', op: ADORNOS }, NUM('largo', 'Largo', 0.5, 40, 0.1), NUM('detalle', 'Detalle (2 = no en el móvil)', 1, 2, 1)] });
   // Peligro del mundo pequeño (solo se dibuja; el juego hace la física con estadoPeligro): clase rodante, pinchos,
@@ -2085,7 +2085,7 @@
   // piedras grandes, un solo bloque de agua) a uno largo y exigente (d = 1: seis bloques, huecos cerca del alcance).
   // Los huecos se miden de borde a borde en el plano (con el desplazamiento lateral de cada pieza) y nunca pasan de la
   // envolvente del salto (SALTO.alcance) menos un margen, así la comprobación estricta pasa a la primera casi siempre.
-  function tramosGraduados(rng, d, ANCHO, mundo, bioma, habs, peligros) {
+  function tramosGraduados(rng, d, ANCHO, mundo, bioma, habs, peligros, pruebas) {
     const L = (a, b) => a + (b - a) * d, T = [], M = mundo ? 1.0 : 0.8; // (en el lazo la ruta va en todas las direcciones: bordes más escalonados)
     const alc = u => Math.max(1.5, SALTO.alcance(u) - M);
     const hueco = u => Math.min(rng.range(L(2.1, 3.5), L(2.8, 4.6)), alc(u));
@@ -2327,7 +2327,24 @@
       while (otros.length > nB - 2) otros.splice(rng.int(0, otros.length - 1), 1);
       elegidos = otros.concat(agua);
     }
-    if (mundo) {
+    // Circuito de pruebas (mundo pequeño, opción pruebas): el recorrido es una cadena de platós (estanques rectangulares en el
+    // eje de la ruta, con plataforma de salida y de llegada de 4 m) unidos por tramos cortos (10–40 m) de los de siempre
+    const nPruebas = mundo && pruebas ? Math.max(1, Math.min(12, pruebas === true ? Math.round(6 + 4 * dBase) : Math.round(+pruebas) || 0)) : 0;
+    if (nPruebas) {
+      const prueba = orden => { const P = rng.range(24, 40); T.push({ tipo: 'prueba', largo: P + 8, largoPool: Math.round(P * 10) / 10, anchoPrueba: Math.round(rng.range(12, 16) * 10) / 10, orden }); };
+      // (lo que va detrás de un plató empieza andando: la llegada queda unida por ruta andable a lo siguiente)
+      const conectores = [
+        () => { llano(rng.range(10, 16)); },
+        () => { llano(6); rampa(rng.range(12, 20), L(1.5, 3)); llano(6); },
+        () => { llano(6); escalones(2); },
+        () => { llano(8); grieta(); llano(6); },
+        () => { llano(8); abismo(2, L(0.5, 1.5)); llano(6); },
+        () => { llano(6); rampa(10, L(1, 2)); llano(5); escalones(2); }
+      ];
+      elegidos = [];
+      for (let k = 0; k < nPruebas; k++) { const c = conectores[rng.int(0, conectores.length - 1)]; elegidos.push(() => { prueba(k + 1); c(); }); }
+    }
+    if (mundo && !nPruebas) {
       // pasos estrechos para los peligros que no se rodean (tantos como ~60 % de los peligros del nivel, hasta 4)
       const clasesP = (Array.isArray(peligros) ? peligros : clasesPeligroMundo(bioma)).filter(c => c !== 'patrulla' && CLASES_PELIGRO.includes(c));
       const cuantos = dBase < 0.15 ? 0 : Math.round(1 + (dBase - 0.15) / 0.85 * 8);
@@ -2338,7 +2355,7 @@
         elegidos.push(() => { llano(6); paso(variante, conRodante ? L(2, 3.5) : 0); llano(6); });
       }
     }
-    for (let k = elegidos.length - 1; k > 0; k--) { const j = rng.int(0, k); [elegidos[k], elegidos[j]] = [elegidos[j], elegidos[k]]; }
+    if (!nPruebas) for (let k = elegidos.length - 1; k > 0; k--) { const j = rng.int(0, k); [elegidos[k], elegidos[j]] = [elegidos[j], elegidos[k]]; }
     if (!mundo) {
       elegidos.forEach(b => b());
       abismo(R(L(3, 5)), L(2, 5)); escalones(R(L(2, 4))); rampa(20, L(2, 4));
@@ -2386,7 +2403,7 @@
     // habilidades (solo en el mundo pequeño): las que se pidan o, si no, las del mundo del bioma
     const habs = mundo ? (Array.isArray(opts.habilidades) ? opts.habilidades.slice() : (HABILIDADES_MUNDO[t.bioma] || HABILIDADES_MUNDO.templado).slice()) : [];
     const ANCHO = opts.ancho || (dif == null ? 9 : lerp(11, 6.5, dif)); // media anchura de la parte transitable
-    const tramos = dif == null ? tramosPlataformas(rng) : tramosGraduados(rng, dif, ANCHO, mundo, t.bioma, habs, opts.peligros);
+    const tramos = dif == null ? tramosPlataformas(rng) : tramosGraduados(rng, dif, ANCHO, mundo, t.bioma, habs, opts.peligros, mundo ? opts.pruebas : null);
     let total = 0;
     for (const tr of tramos) { tr.s0 = total; total += tr.largo; tr.s1 = total; }
     // 1. Eje de la ruta: serpentea de una esquina a la contraria sin salirse del terreno
@@ -2555,6 +2572,11 @@
       const tr = busca(Math.max(0, Math.min(total - 0.001, s))), u = s - tr.s0;
       switch (tr.tipo) {
         case 'rampa': return { h: tr.h0 + tr.sube * suave(u / tr.largo) };
+        case 'prueba': { // plató: estanque de 3 m de hondo entre la plataforma de salida y la de llegada (4 m cada una); alrededor, 5 m llanos
+          const a2 = tr.anchoPrueba / 2;
+          if (u > 4 && u < tr.largo - 4 && Math.abs(lat) < a2) return { h: tr.h0 - 3, charca: true };
+          return { h: tr.h0, ancho: a2 + 5 };
+        }
         case 'paso': { // suelo estrecho; a los lados, vacío (como un pilar en un tajo) o pared de 5 m
           const h = tr.h0 + tr.sube * Math.min(1, Math.max(0, u / tr.largo));
           // (el suelo se talla 1,6 m más ancho por cada lado: al interpolar la rejilla, girada respecto de la ruta, el borde se
@@ -2689,6 +2711,16 @@
     const plataformas = [];
     for (const tr of tramos) {
       if (tr.inicio) { const q = en(tr.s0 + 4); const el = crearElemento(esc, 'inicio', q.x, q.z); el.rotY = rotEn(tr.s0 + 4); }
+      if (tr.tipo === 'prueba') {
+        // la lámina (agua, barro en el desierto o lava en el volcán), 1,2 m bajo el suelo; el control, en la plataforma de salida
+        const sm = tr.s0 + tr.largo / 2, q = aMundo(sm, 0), liq = pal.lava ? 'lava' : t.bioma === 'desierto' ? 'barro' : 'agua';
+        tr.nivelAgua = tr.h0 - 1.2; tr.liquido = liq;
+        const ag = crearElemento(esc, 'agua', Math.round(q.x * 10) / 10, Math.round(q.z * 10) / 10, Object.assign({ ancho: Math.round((tr.anchoPrueba + 0.6) * 10) / 10, largo: Math.round((tr.largoPool + 0.6) * 10) / 10,
+          color: liq === 'barro' ? '#6b4f33' : liq === 'lava' ? pal.lago : pal.poza, corriente: 0, nadable: liq === 'agua', nombre: 'Estanque de la prueba ' + tr.orden }, liq === 'lava' ? { lava: true } : {}));
+        ag.rotY = rotEn(sm); ag.y = tr.nivelAgua - alturaEn(esc, ag.x, ag.z);
+        const qs = en(tr.s0 + 2), cp = crearElemento(esc, 'checkpoint', qs.x, qs.z, { orden: ++nControl, ancho: Math.round(tr.anchoPrueba), alto: 6, nombre: 'Prueba ' + tr.orden, color: '#e67e22' });
+        cp.rotY = rotEn(tr.s0 + 2); tr.controlEl = cp;
+      }
       if (tr.control) { const q = en(tr.s0 + tr.largo / 2); const el = crearElemento(esc, 'checkpoint', q.x, q.z, { orden: ++nControl, ancho: ANCHO * 2 - 2, alto: 5, nombre: 'Control ' + nControl }); el.rotY = rotEn(tr.s0 + tr.largo / 2); }
       if (tr.tipo === 'grieta') moneda(tr.s0 + tr.largo / 2, 0, tr.h0 + 1);
       if (tr.tipo === 'abismo') {
@@ -3125,10 +3157,11 @@
       return { s: q.s, x: r2(q.x), z: r2(q.z), y: !pf.charca && Math.abs(h - pf.h) < 0.75 ? r2(h) : null, tx: r3(q.tx), tz: r3(q.tz) };
     });
     const nombre = { lago: 'poza' };
-    const tramos = n.tramos.map(tr => Object.assign({ tipo: nombre[tr.tipo] || tr.tipo, s0: r2(tr.s0), s1: r2(tr.s1), h0: r2(tr.h0), h1: r2(tr.h1) }, tr.forma ? { cumbre: tr.forma } : {}, tr.tipo === 'paso' ? { paso: tr.variante, anchoPaso: tr.anchoPaso } : {}));
+    const tramos = n.tramos.map(tr => Object.assign({ tipo: nombre[tr.tipo] || tr.tipo, s0: r2(tr.s0), s1: r2(tr.s1), h0: r2(tr.h0), h1: r2(tr.h1) }, tr.forma ? { cumbre: tr.forma } : {}, tr.tipo === 'paso' ? { paso: tr.variante, anchoPaso: tr.anchoPaso } : {}, tr.tipo === 'prueba' ? { prueba: 'prueba_' + tr.orden } : {}));
     saltos = saltos || saltosPlataformas(esc, n);
     const limpio = j => { const o = Object.assign({}, j); delete o.tramo; return o; };
     const out = { ruta, saltos: saltos.map(limpio), tramos };
+    if (n.tramos.some(tr => tr.tipo === 'prueba')) out.pruebas = listaPruebas(esc, n);
     if (n.mundo) {
       // sólidos para chocar: las casas (caja girada rotY; a dos aguas, con la cumbrera a lo largo del ancho)
       out.solidos = esc.elementos.filter(e => e.tipo === 'casa').map(e => {
@@ -3167,6 +3200,11 @@
     const aM = (s, lat) => { const i = Math.max(0, Math.min(eje.length - 2, Math.floor(s))), f = s - i, q = eje[i]; return { x: q.x + q.tx * f - q.tz * lat, z: q.z + q.tz * f + q.tx * lat }; };
     const suelo = (s, lat) => { const q = aM(s, lat); return alturaEn(esc, q.x, q.z); };
     if (eje.some(q => !dentro(esc, q.x, q.z))) mal.push('la ruta se sale del terreno');
+    if (tramos.some(tr => tr.tipo === 'prueba')) { // platós: sin la ruta de juego aún, la llegada se mira en el perfil
+      const prs = listaPruebas(esc, n), sal = opts.saltos || saltosPlataformas(esc, n);
+      mal.push(...comprobarPruebas(esc, prs, sal, null));
+      for (const tr of tramos.filter(t => t.tipo === 'prueba')) for (let s = tr.s1; s < Math.min(n.total, tr.s1 + 6); s += 1) { const pf = n.perfil(s, 0); if (pf.hueco || pf.charca) { mal.push('prueba ' + tr.orden + ': la llegada no sigue andando'); break; } }
+    }
     // (mundo pequeño) lo que se pisa o se coge, dentro del terreno con 3 m de margen: plataformas, gemas, casas y piezas
     if (n.mundo) { const lim = esc.terreno.tam / 2 - 3; for (const e of esc.elementos) if (['plataforma', 'gema', 'casa', 'apilado', 'peligro', 'checkpoint', 'meta'].includes(e.tipo) && (Math.abs(e.x) > lim || Math.abs(e.z) > lim)) { mal.push(e.tipo + ' fuera del terreno (' + e.id + ')'); break; } }
     for (let i = 0; i < eje.length; i += 4) for (let j = i + 60; j < eje.length; j += 4) if (Math.hypot(eje[i].x - eje[j].x, eje[i].z - eje[j].z) < 40) { mal.push('la ruta pasa cerca de sí misma'); i = eje.length; break; }
@@ -3254,7 +3292,7 @@
         esc.elementos = []; esc.caminos = []; esc.terreno.materiales.fill(0);
         // (en el mundo pequeño, el valle más llano: la ruta va siempre por encima y las montañas las pone el decorado)
         generarTerreno(esc, { tipo: 'colinas', escala: 260, altura: mundo ? 4 : 10, octavas: 4 });
-        nivel = nivelPlataformas(esc, rng, { dificultad: dif, mundo, habilidades: opts.habilidades, peligros: opts.peligros, forma: opts.forma });
+        nivel = nivelPlataformas(esc, rng, { dificultad: dif, mundo, habilidades: opts.habilidades, peligros: opts.peligros, forma: opts.forma, pruebas: opts.pruebas });
         if (mundo) decorarMundo(esc, rng, nivel);       // montaña del centro, pueblo junto a la salida y decorado cerca
         else decorarValle(esc, rng, nivel);             // montañas, lagos, río y pueblo (lejos de la ruta)
         saltos = saltosPlataformas(esc, nivel);
@@ -3373,10 +3411,39 @@
     return mal;
   }
 
+  // Platós del circuito de pruebas (tramos 'prueba'), en el formato de esc.juego.pruebas
+  function listaPruebas(esc, n) {
+    const eje = n.eje, r2 = v => Math.round(v * 100) / 100;
+    const aM = (s, lat) => { const i = Math.max(0, Math.min(eje.length - 2, Math.floor(s))), f = s - i, q = eje[i]; return { x: q.x + q.tx * f - q.tz * lat, z: q.z + q.tz * f + q.tx * lat }; };
+    return n.tramos.filter(tr => tr.tipo === 'prueba').map(tr => {
+      const sm = tr.s0 + tr.largo / 2, c = aM(sm, 0), q = eje[Math.round(sm)], a = aM(tr.s0 + 2, 0), b = aM(tr.s1 - 2, 0);
+      return { id: 'prueba_' + tr.orden, orden: tr.orden, s0: r2(tr.s0), s1: r2(tr.s1), x: r2(c.x), z: r2(c.z), tx: r2(q.tx), tz: r2(q.tz), largo: tr.largoPool, ancho: tr.anchoPrueba,
+        y: r2(tr.h0), nivel: r2(tr.nivelAgua != null ? tr.nivelAgua : tr.h0 - 1.2), liquido: tr.liquido || 'agua',
+        salida: { x: r2(a.x), y: r2(tr.h0), z: r2(a.z) }, llegada: { x: r2(b.x), y: r2(tr.h0), z: r2(b.z) } };
+    });
+  }
+  // ¿El estanque (rectángulo largo × ancho, girado por tx, tz) contiene (x, z), con m metros de más?
+  const enEstanque = (pr, x, z, m) => { const dx = x - pr.x, dz = z - pr.z, u = dx * pr.tx + dz * pr.tz, v = -dx * pr.tz + dz * pr.tx; return Math.abs(u) <= pr.largo / 2 + (m || 0) && Math.abs(v) <= pr.ancho / 2 + (m || 0); };
+  // Comprobación de los platós: dentro del terreno (a ≥ 8 m del borde), sin casas, saltos ni peligros en el estanque (con 2 m
+  // de margen) y con la llegada unida por ruta andable a lo siguiente (suelo en los 3 m de después: el llano que la sigue)
+  function comprobarPruebas(esc, pruebas, saltos, ruta) {
+    const mal = [], lim = esc.terreno.tam / 2 - 8;
+    for (const pr of pruebas) {
+      const nom = 'prueba ' + pr.orden;
+      for (const [su, sv] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { const u = su * (pr.largo / 2 + 4), v = sv * pr.ancho / 2, x = pr.x + pr.tx * u - pr.tz * v, z = pr.z + pr.tz * u + pr.tx * v; if (Math.abs(x) > lim || Math.abs(z) > lim) { mal.push(nom + ': fuera del terreno'); break; } }
+      if (esc.elementos.some(e => e.tipo === 'casa' && enEstanque(pr, e.x, e.z, 2 + Math.max(e.props.ancho, e.props.fondo) / 2))) mal.push(nom + ': una casa en el estanque');
+      for (const j of (saltos || []).concat(...((saltos && saltos.gemas) || []))) if (enEstanque(pr, j.desde.x, j.desde.z, 2) || enEstanque(pr, j.hasta.x, j.hasta.z, 2)) { mal.push(nom + ': un salto en el estanque'); break; }
+      if (esc.elementos.some(e => e.tipo === 'peligro' && enEstanque(pr, e.x, e.z, 2))) mal.push(nom + ': un peligro en el estanque');
+      if (ruta) { const tras = ruta.filter(q => q.s > pr.s1 && q.s <= pr.s1 + 3); if (tras.some(q => q.y == null)) mal.push(nom + ': la llegada no sigue andando'); } // (detrás, siempre un llano)
+    }
+    return mal;
+  }
+
   function colocarPeligros(esc, n, saltos, o) {
     const d = o.dificultad == null ? 0.5 : o.dificultad, bioma = esc.terreno.bioma;
     const clases = (Array.isArray(o.peligros) ? o.peligros : clasesPeligroMundo(bioma)).filter(c => CLASES_PELIGRO.includes(c));
-    const cuantos = d < 0.15 ? 0 : Math.round(1 + (d - 0.15) / 0.85 * 8);
+    const conPruebas = n.tramos.some(tr => tr.tipo === 'prueba');
+    const cuantos = d < 0.15 ? 0 : Math.round((1 + (d - 0.15) / 0.85 * 8) * (conPruebas ? 0.5 : 1)); // (con pruebas, la mitad: ya traen sus obstáculos)
     if (!cuantos || !clases.length) return [];
     const rng = crearAzar(hashTexto(String(esc.terreno.gen.semilla || 1) + ':peligros:' + bioma));
     const eje = n.eje, r2 = v => Math.round(v * 100) / 100;
@@ -3386,7 +3453,8 @@
     // lo que no se puede tapar: salida, controles, meta, potenciadores, lanzadores, accesos y casas
     const OCUPA = ['inicio', 'checkpoint', 'meta', 'potenciador', 'trampolin', 'geiser', 'rampa', 'escalera', 'escalera_mano', 'andamio', 'apilado', 'casa', 'viento', 'gema'];
     const ocupados = esc.elementos.filter(e => OCUPA.includes(e.tipo));
-    const libre = (x, z, m) => ext.every(q => Math.hypot(q.x - x, q.z - z) >= MARGEN_PELIGRO + (m || 0)) && ocupados.every(e => Math.hypot(e.x - x, e.z - z) >= 6 + (m || 0));
+    const prs = listaPruebas(esc, n);
+    const libre = (x, z, m) => ext.every(q => Math.hypot(q.x - x, q.z - z) >= MARGEN_PELIGRO + (m || 0)) && ocupados.every(e => Math.hypot(e.x - x, e.z - z) >= 6 + (m || 0)) && prs.every(pr => !enEstanque(pr, x, z, 4));
     const huecos = n.tramos.filter(tr => (tr.tipo === 'llano' || tr.tipo === 'rampa') && !tr.inicio && tr.s1 - tr.s0 >= 10);
     const ancho = s => n.perfil(Math.min(n.total - 0.01, s), 0).ancho || n.ancho;
     // Los que no se rodean (pinchos, llamaradas, péndulos, lo que rueda) van en los pasos estrechos, uno en cada uno (la
@@ -3745,6 +3813,21 @@
     // 9. Vida junto a la ruta, en el pueblo, el valle y las cumbres (adornos, que solo se ven), según el bioma
     adornarMundo(esc, rng, nivel, { dR, debajo, libre, llanito, pueblos, lagos, C, Rm, pal });
     esc.elementos = esc.elementos.filter(e => e.tipo !== 'adorno' || (Math.abs(e.x) < m - 3 && Math.abs(e.z) < m - 3)); // (los que caen fuera del terreno, no)
+    // 10. Circuito de pruebas: nada del decorado dentro de los estanques; alrededor de cada plató, la feria (solo se ve): gradas
+    // con público a un lado, banderines por los dos lados largos, postes con focos en las esquinas y el arco de llegada
+    const prs = listaPruebas(esc, nivel);
+    if (prs.length) {
+      const DECORADO = ['bosque', 'rocas', 'riscos', 'adorno', 'muro', 'lago', 'moneda', 'solar'];
+      esc.elementos = esc.elementos.filter(e => !(DECORADO.includes(e.tipo) && prs.some(pr => enEstanque(pr, e.x, e.z, 2 + (e.props.radio || 0)))));
+      const ponA = (tipo, pr, u, v, rot, props) => { const x = pr.x + pr.tx * u - pr.tz * v, z = pr.z + pr.tz * u + pr.tx * v, e = crearElemento(esc, 'adorno', Math.round(x * 10) / 10, Math.round(z * 10) / 10, Object.assign({ tipo, semilla: rng.int(1, 99999), detalle: 1 }, props)); e.rotY = ((Math.round(Math.atan2(pr.tx, pr.tz) * 180 / Math.PI) + rot) % 360 + 360) % 360; return e; };
+      for (const pr of prs) {
+        const lado = rng.next() < 0.5 ? 1 : -1, a2 = pr.ancho / 2;
+        ponA('grada', pr, 0, lado * (a2 + 3.2), lado > 0 ? -90 : 90, { largo: Math.round(Math.min(18, pr.largo * 0.6) * 10) / 10 });
+        for (const sg of [-1, 1]) ponA('banderines', pr, 0, sg * (a2 + 0.9), 90, { largo: Math.round(pr.largo * 10) / 10 });
+        for (const su of [-1, 1]) for (const sg of [-1, 1]) ponA('foco', pr, su * (pr.largo / 2 + 1), sg * (a2 + 1.4), su > 0 ? 180 : 0, {});
+        ponA('arco', pr, pr.largo / 2 + 2, 0, 0, { largo: Math.round(pr.ancho), numero: pr.orden });
+      }
+    }
     // y bosques en manchas por todo el valle, hasta el pie de las montañas
     bosquesDonde(esc, rng, 12, (x, z) => dR(x, z) > 60 && llanito(x, z) && libre(x, z, 25), g => Object.assign({ radio: g.int(18, 40), especie: g.pick(pal.especies), densidad: g.range(pal.densidad[0], pal.densidad[1] * 1.3) }, props));
   }
@@ -4019,7 +4102,7 @@
   }
 
   const API = {
-    FORMATO, VERSION, RPG_BASE, nivelPlataformas, decorarMundo, comprobarNivelPlataformas, estadoPeligro, comprobarPeligros, CLASES_PELIGRO, saltosPlataformas, rutaJuegoPlataformas, saltoCabe, requiereSalto, HABILIDADES, HABILIDADES_MUNDO, SALTO, BIOMAS_PLATAFORMAS, PALETAS_PLATAFORMAS, MATERIALES, MATERIAL_PIEDRA, ROCAS_PARED, piedraPared, riscosEnLaderas, perfilEscalones, BIOMAS, TIPOS, GRUPOS, PLANTILLAS, TIPOS_TERRENO, TIPOS_CAMINO, ESPECIES, ESTILOS_PUEBLO, ARBOLES_GLB, MEZCLA_BIOMA, registrarArbolGlb,
+    FORMATO, VERSION, RPG_BASE, nivelPlataformas, decorarMundo, comprobarNivelPlataformas, estadoPeligro, comprobarPeligros, comprobarPruebas, CLASES_PELIGRO, saltosPlataformas, rutaJuegoPlataformas, saltoCabe, requiereSalto, HABILIDADES, HABILIDADES_MUNDO, SALTO, BIOMAS_PLATAFORMAS, PALETAS_PLATAFORMAS, MATERIALES, MATERIAL_PIEDRA, ROCAS_PARED, piedraPared, riscosEnLaderas, perfilEscalones, BIOMAS, TIPOS, GRUPOS, PLANTILLAS, TIPOS_TERRENO, TIPOS_CAMINO, ESPECIES, ESTILOS_PUEBLO, ARBOLES_GLB, MEZCLA_BIOMA, registrarArbolGlb,
     mulberry32, crearAzar, crearRuido, hashTexto, clamp, lerp,
     registrarTipo, registrarPlantilla, leerRuta, escribirRuta, cfgPuebloPorDefecto, radioPueblo,
     crearVacio, crear, generarTerreno, paso, idx, xDe, aRejilla, dentro, alturaEn, sueloEn, pendienteIdx, rangoAlturas, rangoCache, olvidarRango,

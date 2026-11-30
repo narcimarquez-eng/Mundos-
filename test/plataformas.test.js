@@ -460,3 +460,29 @@ test('plantilla «Mundo de plataformas»: la misma que plataformas con mundo: tr
   assert.deepStrictEqual(a.juego.ruta, b.juego.ruta);
   assert.deepStrictEqual(E.crear({ plantilla: 'mundo-plataformas', semilla: 4242, peligros: [], id: 'x' }).juego.peligros, []);
 });
+
+test('mundo pequeño con circuito de pruebas: platós en la ruta, con su estanque, control y feria', () => {
+  for (const [bioma, liq, d] of [['templado', 'agua', 0.5], ['desierto', 'barro', 1], ['volcanico', 'lava', 0]]) {
+    const esc = E.crear({ plantilla: 'plataformas', semilla: 4242, bioma, dificultad: d, mundo: true, pruebas: true, id: 'p' }), j = esc.juego;
+    assert.ok(j.jugable, bioma + ': ' + j.problemas.slice(0, 2).join(' | '));
+    assert.strictEqual(j.pruebas.length, Math.round(6 + 4 * d));
+    assert.deepStrictEqual(E.comprobarPruebas(esc, j.pruebas, j.saltos, j.ruta), []);
+    for (const pr of j.pruebas) {
+      assert.strictEqual(pr.liquido, liq);
+      assert.ok(pr.largo >= 24 && pr.largo <= 40 && pr.ancho >= 12 && pr.ancho <= 16 && Math.abs(pr.y - pr.nivel - 1.2) < 0.02);
+      const tr = j.tramos.find(t => t.tipo === 'prueba' && t.prueba === pr.id);
+      assert.ok(tr && tr.s0 === pr.s0 && tr.s1 === pr.s1);
+      // sobre el estanque, la ruta sin suelo; el fondo, ~3 m bajo las plataformas; un control en la salida
+      const medio = j.ruta.find(q => q.s === Math.round((pr.s0 + pr.s1) / 2));
+      assert.strictEqual(medio.y, null);
+      assert.ok(Math.abs(E.alturaEn(esc, pr.x, pr.z) - (pr.y - 3)) < 0.3, 'fondo del estanque');
+      assert.ok(esc.elementos.some(e => e.tipo === 'checkpoint' && Math.hypot(e.x - pr.salida.x, e.z - pr.salida.z) < 1));
+      // nada del decorado dentro del estanque
+      const dentro = (x, z) => { const dx = x - pr.x, dz = z - pr.z; return Math.abs(dx * pr.tx + dz * pr.tz) < pr.largo / 2 && Math.abs(-dx * pr.tz + dz * pr.tx) < pr.ancho / 2; };
+      assert.ok(!esc.elementos.some(e => ['bosque', 'rocas', 'riscos', 'adorno'].includes(e.tipo) && dentro(e.x, e.z)), 'decorado en el estanque');
+    }
+    assert.ok(esc.elementos.some(e => e.tipo === 'adorno' && e.props.tipo === 'grada') && esc.elementos.some(e => e.tipo === 'adorno' && e.props.tipo === 'arco'));
+  }
+  // sin pruebas, no hay platós
+  assert.ok(!E.crear({ plantilla: 'plataformas', semilla: 4242, mundo: true, dificultad: 0.5, id: 'p' }).juego.pruebas);
+});
