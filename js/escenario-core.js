@@ -2888,6 +2888,7 @@
             const q = aMundo(sm, lado * lat);
             // el islote cuelga ~2,5 m: el suelo de debajo, más bajo; y lejos de las otras vueltas de la ruta
             if (alturaEn(esc, q.x, q.z) > top - 3 || lat > 34) ok = false;
+            if (Math.abs(q.x) > Tm / 2 - 8 - rr || Math.abs(q.z) > Tm / 2 - 8 - rr) ok = false; // (dentro del terreno, con margen)
             if (eje.some(qq => Math.abs(qq.s - sm) > 35 && Math.hypot(qq.x - q.x, qq.z - q.z) < 30)) ok = false;
             pls.push({ lat, top, tam }); cursor = lat + rr; y = top;
           }
@@ -2905,7 +2906,8 @@
     }
     // punto de vista: en el valle, mirando la cumbre
     const fin = en(total - 10), mitad = en(total * 0.5);
-    const v = crearElemento(esc, 'camara', Math.round(mitad.x - mitad.tz * 70), Math.round(mitad.z + mitad.tx * 70), { altura: 40, inclinacion: -15 });
+    const dentroCam = c => Math.max(-Tm / 2 + 10, Math.min(Tm / 2 - 10, c));
+    const v = crearElemento(esc, 'camara', Math.round(dentroCam(mitad.x - mitad.tz * 70)), Math.round(dentroCam(mitad.z + mitad.tx * 70)), { altura: 40, inclinacion: -15 });
     v.rotY = Math.round(Math.atan2(fin.x - v.x, fin.z - v.z) * 180 / Math.PI);
     return { eje, tramos, total, plataformas, salto: SALTO, ancho: ANCHO, distRuta: mejorD, ejeCercano: mejorI, dificultad: dif, perfil, mundo, centro, radioFinal, gemas, habilidades: habs, forma, lagoCentro };
   }
@@ -3165,6 +3167,8 @@
     const aM = (s, lat) => { const i = Math.max(0, Math.min(eje.length - 2, Math.floor(s))), f = s - i, q = eje[i]; return { x: q.x + q.tx * f - q.tz * lat, z: q.z + q.tz * f + q.tx * lat }; };
     const suelo = (s, lat) => { const q = aM(s, lat); return alturaEn(esc, q.x, q.z); };
     if (eje.some(q => !dentro(esc, q.x, q.z))) mal.push('la ruta se sale del terreno');
+    // (mundo pequeño) lo que se pisa o se coge, dentro del terreno con 3 m de margen: plataformas, gemas, casas y piezas
+    if (n.mundo) { const lim = esc.terreno.tam / 2 - 3; for (const e of esc.elementos) if (['plataforma', 'gema', 'casa', 'apilado', 'peligro', 'checkpoint', 'meta'].includes(e.tipo) && (Math.abs(e.x) > lim || Math.abs(e.z) > lim)) { mal.push(e.tipo + ' fuera del terreno (' + e.id + ')'); break; } }
     for (let i = 0; i < eje.length; i += 4) for (let j = i + 60; j < eje.length; j += 4) if (Math.hypot(eje[i].x - eje[j].x, eje[i].z - eje[j].z) < 40) { mal.push('la ruta pasa cerca de sí misma'); i = eje.length; break; }
     for (const tr of tramos) {
       // (mundo pequeño) el decorado no debe haber movido el suelo de los llanos y rampas: el terreno sigue el perfil
@@ -3740,6 +3744,7 @@
     for (let k = 0; k < 3; k++) { const s2 = buscarSitio(esc, rng, (x, z) => { const d = dR(x, z); return d > A + 25 && d < 70 && debajo(x, z, 4) && libre(x, z, 20); }, 400); if (s2) crearElemento(esc, 'riscos', s2.x, s2.z, { radio: rng.int(14, 22), cantidad: rng.int(2, 4), altoMin: 3, altoMax: 9, piedra: 'auto', pendiente: true, semilla: rng.int(1, 99999) }); }
     // 9. Vida junto a la ruta, en el pueblo, el valle y las cumbres (adornos, que solo se ven), según el bioma
     adornarMundo(esc, rng, nivel, { dR, debajo, libre, llanito, pueblos, lagos, C, Rm, pal });
+    esc.elementos = esc.elementos.filter(e => e.tipo !== 'adorno' || (Math.abs(e.x) < m - 3 && Math.abs(e.z) < m - 3)); // (los que caen fuera del terreno, no)
     // y bosques en manchas por todo el valle, hasta el pie de las montañas
     bosquesDonde(esc, rng, 12, (x, z) => dR(x, z) > 60 && llanito(x, z) && libre(x, z, 25), g => Object.assign({ radio: g.int(18, 40), especie: g.pick(pal.especies), densidad: g.range(pal.densidad[0], pal.densidad[1] * 1.3) }, props));
   }
