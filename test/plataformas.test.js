@@ -532,6 +532,18 @@ test('mundo pequeño con cuevas: montañas con túnel y desfiladeros con pasos e
   }
   assert.ok(['estrecho', 'foso', 'peldano'].some(p => partes.has(p)), 'túneles sin nada dentro');
   assert.ok(pasos.size >= 2, 'pasos del desfiladero: ' + [...pasos]);
+  // con pruebas y cuevas: los platós de siempre y, entre ellos, 1–2 túneles o desfiladeros (cortos) en lugar de conectores
+  for (const [d, nC] of [[0.3, 1], [0.9, 2]]) {
+    const esc = E.crear({ plantilla: 'plataformas', semilla: 4242, bioma: 'otono', dificultad: d, mundo: true, pruebas: true, cuevas: true, id: 'c' }), j = esc.juego;
+    assert.ok(j.jugable, 'pruebas y cuevas ' + d + ': ' + j.problemas.slice(0, 2).join(' | '));
+    assert.strictEqual(j.pruebas.length, Math.round(6 + 4 * d));
+    assert.deepStrictEqual(E.comprobarPruebas(esc, j.pruebas, j.saltos, j.ruta), []);
+    const cuevas = j.tramos.filter(t => t.tipo === 'tunel' || t.tipo === 'desfiladero');
+    assert.strictEqual(cuevas.length, nC);
+    assert.strictEqual(j.tramos.filter(t => t.tipo === 'tunel').length, 1);
+    // cada una, entre dos platós
+    for (const c of cuevas) assert.ok(j.pruebas.some(p => p.s1 <= c.s0) && j.pruebas.some(p => p.s0 >= c.s1), 'la cueva no está entre platós');
+  }
   // sin cuevas, ni túneles ni desfiladeros
   const j0 = E.crear({ plantilla: 'plataformas', semilla: 4242, mundo: true, dificultad: 0.5, id: 'c' }).juego;
   assert.ok(!j0.tuneles && !j0.desfiladeros && !j0.tramos.some(t => t.tipo === 'tunel'));

@@ -319,8 +319,10 @@ borde), sin casas, saltos ni peligros dentro (con 2 m de margen), salida y llega
 pisa otra parte de la ruta, o si algún salto de un ramal de gema no tiene vuelta.
 
 **Cuevas y desfiladeros** (mundo pequeño, opción `cuevas` de `Escenario.crear`: `true` = 1–3 túneles y 1–2 desfiladeros
-según la dificultad, `1 + round(2 · d)` y `1 + round(d)`; o un número n: n túneles y n/2 desfiladeros; no se combina con
-`pruebas`). Para que la ruta quepa, cada túnel o desfiladero quita uno de los bloques normales y, si la ruta pasa de 750 m, la
+según la dificultad, `1 + round(2 · d)` y `1 + round(d)`; o un número n: n túneles y n/2 desfiladeros). Con `pruebas`, en cambio, algunos conectores entre platós son un túnel o un
+desfiladero (un 30 % y un 25 % más cortos), repartidos por el circuito y alternando (primero un túnel): `cuevas: true` → 1
+(2 con dificultad > 0,5); un número n → n (como mucho 3 y uno menos que platós); si la ruta pasa de 750 m, la forma es
+`espiral` o `lago`. Para que la ruta quepa, cada túnel o desfiladero quita uno de los bloques normales y, si la ruta pasa de 750 m, la
 forma por semilla no es `valle` ni `cresta`.
 - **Túnel** (tramo `{ tipo: 'tunel', id, ancho, anchoMin, partes }`, 20–55 m): la ruta llega a una montaña (paredes de terreno
   10–15 m sobre el suelo, sin rodeo posible) y la cruza por una cueva de 3,4–4,6 m de ancho libre y 3,2–3,9 m de techo, en

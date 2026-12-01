@@ -2239,8 +2239,9 @@
     // rodeo) y la cruza por una cueva de 3,4–4,6 m de ancho y 3,2–3,9 m de techo. Dentro, por partes (u0–u1, desde la
     // boca): tramos normales (en zigzag suave), un estrecho de 1,25–1,5 m, un foso que se salta (en una sala de techo alto)
     // y peldaños de 0,8–1 m. Las paredes y el techo exactos son sólidos (elemento 'tunel'); el terreno, más ancho.
-    const tunel = () => {
-      const largo = rng.range(L(22, 30), L(34, 54)), ancho = Math.round(rng.range(3.4, 4.6) * 100) / 100, alto = Math.round(rng.range(3.2, 3.9) * 100) / 100;
+    // (corto: entre los platós del circuito de pruebas, un 30 % más corto)
+    const tunel = corto => {
+      const largo = rng.range(L(22, 30), L(34, 54)) * (corto ? 0.7 : 1), ancho = Math.round(rng.range(3.4, 4.6) * 100) / 100, alto = Math.round(rng.range(3.2, 3.9) * 100) / 100;
       const extras = ['estrecho', 'foso', 'peldano'], n = 1 + (rng.next() < 0.3 + d * 0.6 ? 1 : 0) + (d > 0.6 && rng.next() < 0.5 ? 1 : 0);
       while (extras.length > n) extras.splice(rng.int(0, extras.length - 1), 1);
       for (let k = extras.length - 1; k > 0; k--) { const j = rng.int(0, k); [extras[k], extras[j]] = [extras[j], extras[k]]; }
@@ -2266,8 +2267,8 @@
     // Desfiladero (opción cuevas): garganta abierta de 2,6–3,8 m entre paredes de 8–12 m, con 1–2 pasos donde solo cabe uno:
     // «rocas» (un hueco de 1,3–1,8 m entre dos peñascos), «grieta» (las paredes se juntan: 1,2–1,5 m) o «cornisa» (repisa de
     // 1,6–2 m pegada a la pared, con el vacío al otro lado)
-    const desfiladero = () => {
-      const largo = rng.range(L(24, 30), L(32, 44)), ancho = Math.round(rng.range(2.6, 3.8) * 100) / 100, nP = 1 + (rng.next() < 0.2 + d * 0.6 ? 1 : 0);
+    const desfiladero = corto => {
+      const largo = rng.range(L(24, 30), L(32, 44)) * (corto ? 0.75 : 1), ancho = Math.round(rng.range(2.6, 3.8) * 100) / 100, nP = 1 + (rng.next() < 0.2 + d * 0.6 ? 1 : 0);
       const partes = [], VAR = ['rocas', 'grieta', 'cornisa'];
       let u = 0;
       const normal = lg => { partes.push({ tipo: 'normal', u0: u, u1: u + lg, ancho, dh: 0, zig: lg > 9 ? Math.round(Math.min(0.7, ancho / 2 - 0.8) * rng.range(0.5, 1) * 100) / 100 : 0, ondas: Math.max(1, Math.round(lg / 12)) }); u += lg; };
@@ -2397,7 +2398,15 @@
         () => { llano(6); rampa(10, L(1, 2)); llano(5); escalones(2); }
       ];
       elegidos = [];
-      for (let k = 0; k < nPruebas; k++) { const c = conectores[rng.int(0, conectores.length - 1)]; elegidos.push(() => { prueba(k + 1); c(); }); }
+      // con cuevas, algunos conectores son un túnel o un desfiladero (cortos), repartidos entre los platós: cuevas: true → 1
+      // (2 con dificultad > 0,5), alternando túnel y desfiladero; un número n → n (como mucho 3 y uno menos que platós)
+      const nC = !cuevas ? 0 : Math.max(0, Math.min(3, nPruebas - 1, cuevas === true ? 1 + (dBase > 0.5 ? 1 : 0) : Math.round(+cuevas) || 0));
+      const conCueva = new Set(Array.from({ length: nC }, (_, i) => Math.round((i + 1) * nPruebas / (nC + 1)) - 1));
+      let iC = 0;
+      for (let k = 0; k < nPruebas; k++) {
+        const c = conCueva.has(k) ? (iC++ % 2 === 0 ? () => { llano(6); tunel(true); llano(6); } : () => { llano(6); desfiladero(true); llano(6); }) : conectores[rng.int(0, conectores.length - 1)];
+        elegidos.push(() => { prueba(k + 1); c(); });
+      }
     }
     if (mundo && !nPruebas) {
       // pasos estrechos para los peligros que no se rodean (tantos como ~60 % de los peligros del nivel, hasta 4)
@@ -2507,8 +2516,9 @@
     // opts.forma: espiral alrededor de una montaña; anillo alrededor de un lago; valle de punta a punta; zigzag por una
     // ladera con lazos; cresta en arco largo; terrazas (espiral cuadrada alrededor de una meseta)
     // (con circuito de pruebas, solo las de curvas suaves: en los giros cerrados del zigzag y las terrazas no cabe un estanque recto)
-    // (con cuevas y una ruta larga, sin el valle ni la cresta: de punta a punta del mapa no caben más de ~750 m)
-    const formasPosibles = opts.pruebas ? ['espiral', 'lago', 'valle', 'cresta'] : opts.cuevas && total > 750 ? ['espiral', 'lago', 'zigzag', 'terrazas'] : FORMAS_NIVEL;
+    // (con cuevas y una ruta larga, sin el valle ni la cresta: de punta a punta del mapa no caben más de ~750 m; con pruebas
+    // y cuevas, entonces solo espiral o lago)
+    const formasPosibles = opts.pruebas ? (opts.cuevas && total > 750 ? ['espiral', 'lago'] : ['espiral', 'lago', 'valle', 'cresta']) : opts.cuevas && total > 750 ? ['espiral', 'lago', 'zigzag', 'terrazas'] : FORMAS_NIVEL;
     const forma = !mundo ? null : FORMAS_NIVEL.includes(opts.forma) ? opts.forma
       : formasPosibles[crearAzar(((t.gen && t.gen.semilla) || 1) * 7919 + 13).int(0, formasPosibles.length - 1)];
     const empuja = (x, z, a) => { eje.push({ s: eje.length, x, z, tx: Math.cos(a), tz: Math.sin(a) }); };
