@@ -96,6 +96,7 @@ Los puntos son de control: la línea real es una curva Catmull-Rom que pasa por 
 | `gema` | punto | `orden, color, tam`. Coleccionable de los desvíos del mundo pequeño (a `y` m sobre el suelo, como la moneda). |
 | `peligro` | punto | Peligro o enemigo del mundo pequeño: `clase` (`rodante`, `pinchos`, `patrulla`, `pendulo`, `llamarada`), `aspecto` (según el bioma) y los datos de su clase; ver «Peligros y enemigos». Solo se dibuja: el juego hace el choque con `Escenario.estadoPeligro`. |
 | `adorno` | punto | Decoración que solo se ve (sin sólido ni colisión): `tipo` (`valla`, `murete`, `ruina`, `carro`, `pozo`, `farol`, `tendedero`, `banderines`, `seta`, `tronco`, `hito`, `cantos`, `huesos`, `fumarola`, `cactus`), `largo` (m, para vallas, muretes, ruinas, cuerdas y troncos), `detalle` (1 siempre; 2 no se dibuja en calidad baja) y `semilla`. La plantilla de plataformas en el mundo pequeño los pone fuera de la parte pisable. |
+| `castillo_lejano` | punto | Decorado (solo se ve): `estilo` (`castillo`, `ruina`, `muralla`), `tam`, `textura`, `nieve`, `semilla`, `bandera`. |
 | `castillo`, `interior` | punto | Castillo de la cumbre (`cajas` como la muralla, `bandera`) e interior del castillo (como el túnel, con `textura` de sillería), con la opción `castillos`. |
 | `rastrillo`, `puente_levadizo` | punto | Mecanismos con ritmo (`ciclo`); ver «mecanismos» y `Escenario.estadoMecanismo`. |
 | `muralla` | punto | Muralla del mundo pequeño (opción `castillos`): `cajas` de piedra (ver «Murallas»), `textura`, `nieve`. Todas son sólidos. |
@@ -381,6 +382,11 @@ igual). Un pasillo de sillería de 3,2–4 m de ancho y 3,4–4 m de techo; part
 `sala` + `foso` (`puente`: un foso de 4,2–5,5 m con un **puente levadizo**, techo a 5,5 m) + `sala`, y `peldano` (2–3 peldaños de
 0,8–1 m: escalera). En `saltos`, el puente como `{ tipo: 'puente_levadizo', desde, hasta, distancia, subida: 0, mecanismo, ciclo }`
 (se cruza andando cuando está bajado; no hace falta saltar).
+
+**Decorado de castillos** (con `castillos`): elementos `castillo_lejano` (solo se ven; no son sólidos) en alto, a más de 110 m
+de la ruta y lejos del pueblo, los lagos y los bosques: un `castillo` (patio cuadrado con torres en las esquinas y la del
+homenaje con bandera), una `ruina` (lienzos rotos y una torre caída) y una `muralla` con torres, que sigue el suelo. Con su
+propio azar: no cambian el nivel.
 
 **`mecanismos`** (en `esc.juego`, en orden de ruta): `{ id, clase: 'rastrillo'|'puente', s, x, z, rotY, ancho, suelo, ciclo:
 { periodo, abierto, mueve, fase } }` y, en el rastrillo, `alto` (del hueco) y `grosor`; en el puente, `largo` y `bisagra` (`x, y, z`:

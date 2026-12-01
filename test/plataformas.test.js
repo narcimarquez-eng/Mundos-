@@ -615,5 +615,9 @@ test('mundo pequeño con castillos: castillo al final, interior con rastrillos y
     }
     // el rastrillo de la puerta del castillo
     assert.ok(j.mecanismos.some(me => me.clase === 'rastrillo' && Math.abs(me.s - C.puerta) < 0.01));
+    // decorado: un castillo, una ruina y una muralla en el paisaje, lejos de la ruta (solo se ven: sin sólidos)
+    const lej = esc.elementos.filter(e => e.tipo === 'castillo_lejano');
+    assert.deepStrictEqual(lej.map(e => e.props.estilo).sort(), ['castillo', 'muralla', 'ruina'], msg + ': decorado');
+    for (const e of lej) assert.ok(j.ruta.every(q => Math.hypot(q.x - e.x, q.z - e.z) > 100) && !j.solidos.some(o => o.id.startsWith(e.id)), msg + ': decorado cerca de la ruta');
   }
 });

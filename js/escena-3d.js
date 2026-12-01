@@ -881,6 +881,49 @@ function dibujarCajasPiedra(el, ctx) {
   return g;
 }
 registrarDibujo('muralla', dibujarCajasPiedra);
+// Castillo de decorado (lejos de la ruta; solo se ve): piezas de sillería sobre el suelo de cada una (se hunden hasta lo más
+// bajo de su base), con almenas y, en el nevado, nieve encima. El grupo gira rotY: las piezas van en coordenadas locales
+registrarDibujo('castillo_lejano', (el, ctx) => {
+  const g = new THREE.Group(), p = el.props, esc = ctx.esc, rng = E.crearAzar(p.semilla || 1), piedra = matFoto(p.textura || 'piedra/t08', '#ffffff'), nieve = p.nieve ? mat('#f4f7fa') : null;
+  const a = (el.rotY || 0) * DEG, c = Math.cos(a), sn = Math.sin(a);
+  const suelo = (x, z) => E.alturaEn(esc, el.x + x * c + z * sn, el.z - x * sn + z * c) - ctx.baseY;
+  const base = (x, z, w, l, rot) => { let m = Infinity; const cr = Math.cos(rot), sr = Math.sin(rot); for (const i of [-1, 0, 1]) for (const j of [-1, 0, 1]) m = Math.min(m, suelo(x + (i * w / 2) * cr + (j * l / 2) * sr, z - (i * w / 2) * sr + (j * l / 2) * cr)); return m; };
+  const pieza = (x, z, w, l, alto, rot, almenas) => {
+    rot = rot || 0;
+    const y0 = base(x, z, w, l, rot) - 1.5, y1 = suelo(x, z) + alto;
+    const b = malla(uvEnMetros(new THREE.BoxGeometry(w, y1 - y0, l), 1.5), piedra); b.position.set(x, (y0 + y1) / 2, z); b.rotation.y = rot; b.castShadow = b.receiveShadow = true; g.add(b);
+    if (almenas) { const n = Math.max(1, Math.round(Math.max(w, l) / 1.4)), lg = w >= l;
+      for (let k = 0; k < n; k++) { const f = (k + 0.5) / n - 0.5, mx = lg ? f * w : 0, mz = lg ? 0 : f * l, q = malla(uvEnMetros(new THREE.BoxGeometry(lg ? 0.7 : w, 0.7, lg ? l : 0.7), 1.5), piedra);
+        q.position.set(x + mx * Math.cos(rot) + mz * Math.sin(rot), y1 + 0.35, z - mx * Math.sin(rot) + mz * Math.cos(rot)); q.rotation.y = rot; g.add(q);
+        if (nieve) { const nv = malla(new THREE.BoxGeometry(lg ? 0.74 : w + 0.04, 0.08, lg ? l + 0.04 : 0.74), nieve); nv.position.set(q.position.x, y1 + 0.74, q.position.z); nv.rotation.y = rot; g.add(nv); } } }
+    if (nieve) { const nv = malla(new THREE.BoxGeometry(w + 0.05, 0.08, l + 0.05), nieve); nv.position.set(x, y1 + 0.04, z); nv.rotation.y = rot; g.add(nv); }
+    return y1;
+  };
+  const T = p.tam;
+  if (p.estilo === 'castillo') {
+    const H = 7 + rng.next() * 2, Ht = H + 3 + rng.next() * 2;
+    for (const [x, z, w, l] of [[0, -T / 2, T, 2], [0, T / 2, T, 2], [-T / 2, 0, 2, T], [T / 2, 0, 2, T]]) pieza(x, z, w, l, H, 0, true);
+    for (const x of [-T / 2, T / 2]) for (const z of [-T / 2, T / 2]) pieza(x, z, 4.5, 4.5, Ht, 0, true);
+    const K = T * 0.38, top = pieza(rng.next() * 3 - 1.5, rng.next() * 3 - 1.5, K, K, Ht + 5, 0, true);
+    if (p.bandera) { const asta = malla(new THREE.CylinderGeometry(0.08, 0.1, 5, 6), mat('#5a4a3a')); asta.position.set(0, top + 2.5, 0); g.add(asta);
+      const tela = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 1.3), new THREE.MeshStandardMaterial({ color: p.bandera, side: THREE.DoubleSide })); tela.position.set(1.1, top + 4.3, 0); g.add(tela); }
+  } else if (p.estilo === 'ruina') {
+    // lienzos rotos (trozos de alturas distintas, con huecos) y una torre caída a medias
+    for (const [x0, z0, dx, dz] of [[-T / 2, -T / 2, 1, 0], [T / 2, -T / 2, 0, 1], [T / 2, T / 2, -1, 0], [-T / 2, T / 2, 0, -1]]) {
+      for (let u = 0; u < T; u += 3) { if (rng.next() < 0.3) continue; const h = 1.2 + rng.next() * (rng.next() < 0.3 ? 6 : 3), w = dx ? 3.05 : 1.6, l = dx ? 1.6 : 3.05;
+        pieza(x0 + dx * (u + 1.5), z0 + dz * (u + 1.5), w, l, h, 0, false); }
+    }
+    pieza(-T / 2 + 2, -T / 2 + 2, 5, 5, 6 + rng.next() * 4, 0, false);
+    for (let k = 0; k < 6; k++) pieza(rng.next() * T - T / 2, rng.next() * T - T / 2, 0.8 + rng.next(), 0.8 + rng.next(), 0.5 + rng.next() * 0.6, rng.next() * 3, false); // sillares caídos
+  } else {
+    // muralla: lienzo de T m a lo largo de x local (trozos de 4 m siguiendo el suelo) con torres cada ~20 m
+    const H = 6 + rng.next() * 2;
+    for (let u = -T / 2; u < T / 2; u += 4) pieza(u + 2, 0, 4.05, 2.4, H, 0, true);
+    for (let u = -T / 2; u <= T / 2 + 0.1; u += T / Math.max(2, Math.round(T / 20))) pieza(u, 0, 5, 5, H + 3.5, 0, true);
+  }
+  g.userData.sinEscala = true;
+  return g;
+});
 registrarDibujo('castillo', dibujarCajasPiedra);
 // Rastrillo: reja de hierro que sube y baja con su ritmo (Escenario.estadoMecanismo); el elemento está a la altura del suelo
 registrarDibujo('rastrillo', (el) => {

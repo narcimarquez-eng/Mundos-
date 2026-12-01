@@ -292,6 +292,10 @@
   // Castillo (cumbre con castillos): cajas como la muralla (tipos muro, torreon, dintel, homenaje, balcon, repisa, parapeto),
   // textura, nieve y bandera (color). Interior del castillo: como el túnel (segmentos, luces) con textura de sillería.
   // Rastrillo y puente levadizo: mecanismos con ritmo (ciclo: { periodo, abierto, mueve, fase }), ver estadoMecanismo.
+  // Castillo de decorado (solo se ve; no es sólido): estilo 'castillo' (patio cuadrado de tam m con torres en las esquinas y
+  // la del homenaje), 'ruina' (lienzos rotos y una torre caída) o 'muralla' (lienzo de tam m con torres, siguiendo el suelo)
+  registrarTipo({ id: 'castillo_lejano', nombre: 'Castillo (decorado)', icono: '🏯', grupo: 'naturaleza', props: { estilo: 'castillo', tam: 22, textura: 'piedra/t08', nieve: false, semilla: 1 },
+    campos: [{ k: 'estilo', n: 'Estilo', t: 'sel', op: [['castillo', 'Castillo'], ['ruina', 'Ruinas'], ['muralla', 'Muralla con torres']] }, NUM('tam', 'Tamaño', 8, 120, 1)] });
   registrarTipo({ id: 'castillo', nombre: 'Castillo', icono: '🏰', grupo: 'juego', props: { cajas: [] }, campos: [] });
   registrarTipo({ id: 'interior', nombre: 'Interior del castillo', icono: '🚪', grupo: 'juego', props: { segmentos: [] }, campos: [] });
   registrarTipo({ id: 'rastrillo', nombre: 'Rastrillo', icono: '⛓', grupo: 'juego', props: { ancho: 3.6, alto: 4, grosor: 0.25, ciclo: { periodo: 5, abierto: 0.5, mueve: 0.8, fase: 0 } }, campos: [] });
@@ -4273,6 +4277,30 @@
     }
     // y bosques en manchas por todo el valle, hasta el pie de las montañas
     bosquesDonde(esc, rng, 12, (x, z) => dR(x, z) > 60 && llanito(x, z) && libre(x, z, 25), g => Object.assign({ radio: g.int(18, 40), especie: g.pick(pal.especies), densidad: g.range(pal.densidad[0], pal.densidad[1] * 1.3) }, props));
+    // 11. Con castillos: en el paisaje (solo se ven), un castillo, una ruina y un trozo de muralla con torres, en alto, lejos de
+    // la ruta (a más de 110 m), del pueblo, de los lagos y de los bosques (su propio azar: lo de antes no cambia)
+    if (nivel.tramos.some(tr => tr.tipo === 'castillo')) {
+      const rc = crearAzar(hashTexto(String((t.gen && t.gen.semilla) || 1) + ':castillos'));
+      const bosques = esc.elementos.filter(e => e.tipo === 'bosque');
+      const cand = [];
+      for (let k = 0; k < 900; k++) {
+        const x = rc.range(-m + 45, m - 45), z = rc.range(-m + 45, m - 45);
+        if (dR(x, z) < 110 || !libre(x, z, 30) || bosques.some(b => Math.hypot(b.x - x, b.z - z) < (b.props.radio || 20) + 22)) continue;
+        cand.push({ x, z, h: alturaEn(esc, x, z) });
+      }
+      cand.sort((a, b) => b.h - a.h);
+      const estilos = ['castillo', 'ruina', 'muralla'], puestos = [];
+      for (let k = estilos.length - 1; k > 0; k--) { const j = rc.int(0, k); [estilos[k], estilos[j]] = [estilos[j], estilos[k]]; }
+      for (const c of cand) {
+        if (puestos.length >= estilos.length) break;
+        if (puestos.some(q => Math.hypot(q.x - c.x, q.z - c.z) < 120)) continue;
+        const estilo = estilos[puestos.length];
+        const e = crearElemento(esc, 'castillo_lejano', Math.round(c.x), Math.round(c.z), { estilo, tam: Math.round(rc.range(estilo === 'muralla' ? 45 : 18, estilo === 'muralla' ? 70 : 26)), textura: PIEDRA_CASTILLO[t.bioma] || PIEDRA_CASTILLO.templado,
+          nieve: !!pal.nieve, semilla: rc.int(1, 99999), bandera: pal.gema || '#c0392b', nombre: { castillo: 'Castillo lejano', ruina: 'Ruinas', muralla: 'Muralla vieja' }[estilo] });
+        e.rotY = rc.int(0, 359);
+        puestos.push(c);
+      }
+    }
   }
 
   // Adornos del mundo pequeño (elemento 'adorno', no son sólidos): nada sobre la parte que se pisa (a más de ANCHO + 2 m del
