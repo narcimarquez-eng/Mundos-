@@ -548,3 +548,38 @@ test('mundo pequeño con cuevas: montañas con túnel y desfiladeros con pasos e
   const j0 = E.crear({ plantilla: 'plataformas', semilla: 4242, mundo: true, dificultad: 0.5, id: 'c' }).juego;
   assert.ok(!j0.tuneles && !j0.desfiladeros && !j0.tramos.some(t => t.tipo === 'tunel'));
 });
+
+test('mundo pequeño con castillos: murallas con puerta, escalera, adarve roto y torres sobre un barranco', () => {
+  for (const [bioma, d, semilla, extra] of [['templado', 0.3, 4242, {}], ['nevado', 0.9, 1000, {}], ['desierto', 0.6, 77, { pruebas: true, cuevas: true }]]) {
+    const esc = E.crear(Object.assign({ plantilla: 'plataformas', semilla, bioma, dificultad: d, mundo: true, castillos: true, id: 'm' }, extra)), j = esc.juego, msg = bioma + ' ' + d;
+    assert.ok(j.jugable, msg + ': ' + j.problemas.slice(0, 2).join(' | '));
+    const mur = j.tramos.filter(t => t.tipo === 'muralla');
+    assert.strictEqual(j.saltos.filter(x => x.tipo === 'acceso' && x.medio === 'escalera' && x.subida >= 5).length, mur.length, msg + ': escaleras');
+    assert.strictEqual(mur.length, extra.pruebas ? 1 : 1 + (d > 0.5 ? 1 : 0), msg);
+    for (const T of mur) {
+      const el = esc.elementos.find(e => e.id === T.id);
+      assert.ok(el && el.props.cajas.length > 6);
+      // todas las cajas son sólidos
+      el.props.cajas.forEach((c, k) => assert.ok(j.solidos.some(o => o.id === T.id + ':' + k && o.arriba === c.arriba), msg + ': falta el sólido ' + k));
+      // la puerta cruza la ruta: lienzos a los dos lados y el dintel por encima del paso
+      const dintel = el.props.cajas.find(c => c.tipo === 'dintel');
+      assert.ok(dintel.abajo - T.h0 >= 3.2, msg + ': arco bajo');
+      // escalera hasta el adarve; piezas: adarve, adarve (tramo roto entre ellos) y 2–3 torres que suben
+      assert.deepStrictEqual(T.piezas.slice(0, 2).map(p => p.tipo), ['adarve', 'adarve']);
+      const torres = T.piezas.filter(p => p.tipo === 'torre');
+      assert.ok(torres.length >= 2 && torres.length <= 3 && torres.every((t, k) => k === 0 || t.y > torres[k - 1].y));
+      // (saltos de esta muralla: los que salen de una de sus piezas o llegan al otro lado)
+      const sal = j.saltos.filter(x => x.tipo === 'muralla' && T.piezas.some(p => Math.abs(x.desde.y - p.y) < 0.01) && j.ruta.some(q => q.s >= T.s0 && q.s <= T.s1 && Math.hypot(q.x - x.desde.x, q.z - x.desde.z) < 4));
+      assert.strictEqual(sal.length, T.piezas.length, msg + ': saltos de la muralla');
+      for (const x of sal) assert.ok(E.saltoCabe(x, j.habilidades) && x.distancia > 0.8, msg + ': salto de ' + x.distancia + ' subiendo ' + x.subida);
+      // la ruta va por lo alto: y del adarve o de la torre; en el tramo roto, sin suelo
+      for (const pz of T.piezas) { const q = j.ruta.find(q => q.s === Math.round((pz.s0 + pz.s1) / 2)); assert.ok(q.y != null && Math.abs(q.y - pz.y) < 0.01, msg + ': ruta sobre ' + pz.tipo); }
+      const roto = j.ruta.find(q => q.s === Math.round((T.piezas[0].s1 + T.piezas[1].s0) / 2));
+      assert.strictEqual(roto.y, null);
+      // bajo la muralla, el barranco (no se rodea)
+      const q = j.ruta.find(q => q.s === Math.round(T.piezas[1].s1));
+      assert.ok(E.alturaEn(esc, q.x, q.z) < T.h0 - 6);
+    }
+  }
+  assert.ok(!E.crear({ plantilla: 'plataformas', semilla: 4242, mundo: true, dificultad: 0.5, id: 'm' }).juego.tramos.some(t => t.tipo === 'muralla'));
+});

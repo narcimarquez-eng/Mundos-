@@ -96,6 +96,7 @@ Los puntos son de control: la línea real es una curva Catmull-Rom que pasa por 
 | `gema` | punto | `orden, color, tam`. Coleccionable de los desvíos del mundo pequeño (a `y` m sobre el suelo, como la moneda). |
 | `peligro` | punto | Peligro o enemigo del mundo pequeño: `clase` (`rodante`, `pinchos`, `patrulla`, `pendulo`, `llamarada`), `aspecto` (según el bioma) y los datos de su clase; ver «Peligros y enemigos». Solo se dibuja: el juego hace el choque con `Escenario.estadoPeligro`. |
 | `adorno` | punto | Decoración que solo se ve (sin sólido ni colisión): `tipo` (`valla`, `murete`, `ruina`, `carro`, `pozo`, `farol`, `tendedero`, `banderines`, `seta`, `tronco`, `hito`, `cantos`, `huesos`, `fumarola`, `cactus`), `largo` (m, para vallas, muretes, ruinas, cuerdas y troncos), `detalle` (1 siempre; 2 no se dibuja en calidad baja) y `semilla`. La plantilla de plataformas en el mundo pequeño los pone fuera de la parte pisable. |
+| `muralla` | punto | Muralla del mundo pequeño (opción `castillos`): `cajas` de piedra (ver «Murallas»), `textura`, `nieve`. Todas son sólidos. |
 | `tunel`, `desfiladero` | punto | Túnel o desfiladero del mundo pequeño (opción `cuevas`): `segmentos` (ver «Cuevas y desfiladeros»), y en el túnel `luces` (antorchas) y `oscuro`. Sus paredes y su techo son sólidos (`esc.juego.solidos`). |
 | `inicio` | punto | `color`. Salida del jugador, mirando a `rotY`. |
 | `meta` | punto | `ancho, alto`. Arco de meta. |
@@ -345,6 +346,23 @@ techo (cara de abajo del techo; solo en túneles), parte, paso, foso }] }` y, en
 (antorchas en las paredes, cada ~10 m) y `oscuro` (los de más de 30 m). Los segmentos miden ≤ 2 m y empiezan y acaban en los
 bordes de cada parte. Como las paredes y el techo ya están en `solidos`, `tramos` es para saber dónde se está (no hace falta
 construir otro sólido).
+
+**Murallas** (mundo pequeño, opción `castillos` de `Escenario.crear`: 1 muralla, 2 con dificultad > 0,5; con `pruebas`, una
+muralla corta en lugar de un conector entre platós; se combina con `cuevas`). Tramo `{ tipo: 'muralla', id, alto, puerta (s del
+lienzo de la puerta), escalera: [s0, s1], piezas: [{ tipo: 'adarve'|'torre', s0, s1, y }] }`. Por orden:
+- una **puerta**: un lienzo de muralla de `alto` (5–6,5 m) cruza la ruta de lado a lado con un hueco de 3,2–4 m y el dintel
+  del arco encima (de `alto − 1,6` a `alto`): se pasa por debajo;
+- una **escalera de piedra** (elemento `escalera`, en `saltos` como `{ tipo: 'acceso', medio: 'escalera', subida: alto }`) hasta
+  el **adarve** (3–3,6 m de ancho con parapetos de 1,2 m a los lados y almenas, que solo se ven), que va sobre un barranco
+  (caer es caer: no se rodea);
+- un **tramo roto** del adarve (un salto) y otro trozo de adarve;
+- 2–3 **torres** (cuadradas, 4,4–5,8 m, con parapetos a los lados), cada una 0,7–1,8 m más alta que lo anterior, de salto en
+  salto, y del techo de la última al otro lado del barranco (h1).
+En `saltos`, tipo `muralla` (de caja a caja: del final de un trozo de adarve al principio del siguiente, a las torres y al otro
+lado). En la ruta, `y` es la del adarve o de la torre que se pisa y `null` en los huecos. Todas las cajas son sólidos en
+`solidos` (`forma: 'caja'`, `parte`: `muro`, `dintel`, `adarve`, `torre` o `parapeto`; id `<id de la muralla>:<n>`). Elemento
+`muralla`: `cajas: [{ tipo, x, z, rot, ancho, largo, abajo, arriba }]`, `textura` (la piedra del mundo) y `nieve` (en el nevado,
+nieve sobre parapetos y almenas).
 
 Plantilla **`mundo-plataformas`** («Mundo de plataformas»): la de plataformas con `mundo: true` (mismo nivel para la misma semilla y opciones).
 

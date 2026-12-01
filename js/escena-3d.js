@@ -847,6 +847,28 @@ function dibujarGarganta(el, ctx) {
   return g;
 }
 registrarDibujo('tunel', dibujarGarganta);
+// Muralla: cajas de sillería (la textura de piedra del mundo) y, encima de parapetos, lienzos y torres, almenas (merlones de
+// 0,6 m cada 1,2 m: solo se ven; el sólido es el parapeto). Con nieve, una capa blanca encima de lo alto
+registrarDibujo('muralla', (el, ctx) => {
+  const g = new THREE.Group(), p = el.props, piedra = matFoto(p.textura || 'piedra/t05', '#ffffff'), nieve = p.nieve ? mat('#f4f7fa') : null;
+  const caja = (x, y0, y1, z, w, l, rot, m) => { const b = malla(uvEnMetros(new THREE.BoxGeometry(w, y1 - y0, l), 1.5), m); b.position.set(x - el.x, (y0 + y1) / 2 - ctx.baseY, z - el.z); b.rotation.y = rot * DEG; b.castShadow = b.receiveShadow = true; g.add(b); return b; };
+  // un punto a (lateral w, a lo largo l) del centro de la caja c
+  const punto = (c, w, l) => { const a = c.rot * DEG; return { x: c.x + Math.cos(a) * w + Math.sin(a) * l, z: c.z - Math.sin(a) * w + Math.cos(a) * l }; };
+  for (const c of p.cajas) {
+    caja(c.x, c.abajo, c.arriba, c.z, c.ancho, c.largo, c.rot, piedra);
+    // almenas: a lo largo de los parapetos; en los lienzos de la puerta, a lo largo de su ancho
+    const almenas = c.tipo === 'parapeto' ? { n: Math.max(1, Math.round(c.largo / 1.2)), largo: true } : c.tipo === 'muro' || c.tipo === 'dintel' ? { n: Math.max(1, Math.round(c.ancho / 1.2)), largo: false } : null;
+    if (almenas) for (let k = 0; k < almenas.n; k++) {
+      const f = (k + 0.5) / almenas.n - 0.5, q = almenas.largo ? punto(c, 0, f * c.largo) : punto(c, f * c.ancho, 0);
+      const w = almenas.largo ? c.ancho : 0.6, l = almenas.largo ? 0.6 : c.largo;
+      caja(q.x, c.arriba, c.arriba + 0.6, q.z, w, l, c.rot, piedra);
+      if (nieve) caja(q.x, c.arriba + 0.6, c.arriba + 0.68, q.z, w + 0.04, l + 0.04, c.rot, nieve);
+    }
+    if (nieve && (c.tipo === 'parapeto' || c.tipo === 'muro' || c.tipo === 'dintel')) caja(c.x, c.arriba, c.arriba + 0.06, c.z, c.ancho + 0.04, c.largo + 0.04, c.rot, nieve);
+  }
+  g.userData.sinEscala = true;
+  return g;
+});
 registrarDibujo('desfiladero', dibujarGarganta);
 // Entrada apilada (cajas, barriles, pacas, carro con toldo, porche, pozo, muro de huerto, balcón): cada pieza ocupa su caja
 // (ancho × fondo, del suelo a su alto) y lo de arriba está justo a esa altura, que es por donde se pisa
