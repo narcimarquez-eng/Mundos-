@@ -287,6 +287,15 @@
   // +z local a lo largo de la ruta), largo, ancho (libre), suelo, techo (absolutos; null en el desfiladero), cima y anchoTecho
   // (el techo: caja de techo a cima), paredes: [{ x, z, grosor, abajo, arriba }] (cajas de grosor × largo), parte, paso, foso }].
   // El túnel lleva además luces (antorchas: [{ x, y, z }]) y oscuro (los largos). Son sólidos (esc.juego.solidos).
+  // Piedra de los castillos (interior, murallas del castillo) según el bioma
+  const PIEDRA_CASTILLO = { templado: 'piedra/t08', otono: 'piedra/t01', desierto: 'piedra/t04', nevado: 'piedra/t08', volcanico: 'piedra/t06', tropical: 'piedra/t10' }; // (sillares grises, ocres u oscuros)
+  // Castillo (cumbre con castillos): cajas como la muralla (tipos muro, torreon, dintel, homenaje, balcon, repisa, parapeto),
+  // textura, nieve y bandera (color). Interior del castillo: como el túnel (segmentos, luces) con textura de sillería.
+  // Rastrillo y puente levadizo: mecanismos con ritmo (ciclo: { periodo, abierto, mueve, fase }), ver estadoMecanismo.
+  registrarTipo({ id: 'castillo', nombre: 'Castillo', icono: '🏰', grupo: 'juego', props: { cajas: [] }, campos: [] });
+  registrarTipo({ id: 'interior', nombre: 'Interior del castillo', icono: '🚪', grupo: 'juego', props: { segmentos: [] }, campos: [] });
+  registrarTipo({ id: 'rastrillo', nombre: 'Rastrillo', icono: '⛓', grupo: 'juego', props: { ancho: 3.6, alto: 4, grosor: 0.25, ciclo: { periodo: 5, abierto: 0.5, mueve: 0.8, fase: 0 } }, campos: [] });
+  registrarTipo({ id: 'puente_levadizo', nombre: 'Puente levadizo', icono: '🌉', grupo: 'juego', props: { ancho: 3.6, largo: 6, ciclo: { periodo: 8, abierto: 0.5, mueve: 1.5, fase: 0 } }, campos: [] });
   // Muralla (opción castillos): props.cajas: [{ tipo ('muro', 'dintel', 'adarve', 'torre', 'parapeto'), x, z (centro), rot (grados,
   // como rotY), ancho (X local), largo (Z local), abajo, arriba (absolutos) }], textura (piedra), nieve. Todas son sólidos.
   registrarTipo({ id: 'muralla', nombre: 'Muralla', icono: '🏰', grupo: 'juego', props: { cajas: [] }, campos: [] });
@@ -1985,7 +1994,7 @@
   // que cabe, o 'imposible'
   function requiereSalto(j) {
     if (j.tipo === 'pared') return 'salto_pared';
-    if (j.tipo === 'acceso') return null; // rampa, escalera o andamio: se sube andando o trepando
+    if (j.tipo === 'acceso' || j.tipo === 'puente_levadizo') return null; // rampa, escalera o andamio: se sube andando o trepando (el puente levadizo, andando cuando está bajado)
     if (j.tipo === 'andamio') return j.subida < SALTO.alto ? null : 'imposible';
     if (j.tipo === 'apilado') return j.subida <= SALTO.alto - 0.3 && j.distancia <= 0.65 ? null : 'imposible';
     if (j.tipo === 'tobogan') return 'deslizar';
@@ -2311,6 +2320,32 @@
       u += hueco(sube - y) + BORDE;
       T.push({ tipo: 'muralla', largo: u, sube, alto: Hm, anchoAdarve: aA, puerta, esc, uR, piezas });
     };
+    // Interior del castillo (opción castillos): un pasillo de sillería con techo (como un túnel, dentro de la roca del castillo)
+    // de 3,2–4 m de ancho y 3,4–4 m de techo; por partes: rastrillos que suben y bajan con su ritmo (se espera a que estén
+    // arriba), un puente levadizo sobre un foso de 4,2–5,5 m (se espera a que baje) en una sala de techo alto y escaleras
+    // (peldaños de 0,8–1 m)
+    const interior = corto => {
+      const largo = rng.range(L(24, 30), L(34, 46)) * (corto ? 0.75 : 1), ancho = Math.round(rng.range(3.2, 4.0) * 100) / 100, alto = Math.round(rng.range(3.4, 4.0) * 100) / 100;
+      const extras = ['rastrillo', 'puente', 'peldano'], n = 2 + (d > 0.6 && rng.next() < 0.5 ? 1 : 0);
+      while (extras.length > n) extras.splice(rng.int(0, extras.length - 1), 1);
+      for (let k = extras.length - 1; k > 0; k--) { const j = rng.int(0, k); [extras[k], extras[j]] = [extras[j], extras[k]]; }
+      const partes = [], r2 = v => Math.round(v * 100) / 100;
+      let u = 0, dh = 0;
+      const normal = lg => { if (lg > 0.5) { partes.push({ tipo: 'normal', u0: u, u1: u + lg, ancho, alto, dh }); u += lg; } };
+      const fijo = extras.reduce((a, e) => a + (e === 'rastrillo' ? 2.5 : e === 'puente' ? 11.5 : 8), 0), hueco0 = Math.max(4, (largo - fijo) / (extras.length + 1));
+      normal(hueco0);
+      for (const e of extras) {
+        if (e === 'rastrillo') { partes.push({ tipo: 'rastrillo', u0: u, u1: u + 2.5, ancho, alto, dh, ciclo: { periodo: r2(rng.range(L(4.5, 3.5), L(5.5, 4.2))), abierto: r2(rng.range(L(0.55, 0.42), L(0.65, 0.5))), mueve: 0.8, fase: r2(rng.next()) } }); u += 2.5; }
+        else if (e === 'puente') {
+          const g = r2(rng.range(4.2, 5.5));
+          partes.push({ tipo: 'sala', u0: u, u1: u + 3, ancho, alto: 5.5, dh }); u += 3;
+          partes.push({ tipo: 'foso', puente: true, u0: u, u1: u + g + 2 * BORDE, ancho, alto: 5.5, dh, ciclo: { periodo: r2(rng.range(7, 9)), abierto: r2(rng.range(0.45, 0.55)), mueve: 1.5, fase: r2(rng.next()) } }); u += g + 2 * BORDE;
+          partes.push({ tipo: 'sala', u0: u, u1: u + 3, ancho, alto: 5.5, dh }); u += 3;
+        } else for (let i = 0, nP = rng.int(2, 3); i < nP; i++) { const sb = r2(rng.range(0.8, 1.0)); dh += sb; partes.push({ tipo: 'peldano', u0: u, u1: u + 2.6, ancho, alto, dh, sube: sb }); u += 2.6; }
+        normal(hueco0);
+      }
+      T.push({ tipo: 'interior', largo: u, partes, ancho, alto, sube: r2(dh), monte: Math.round(rng.range(9, 12) * 10) / 10 });
+    };
     const paso = (variante, sube) => T.push({ tipo: 'paso', largo: rng.range(7, 10), variante, anchoPaso: Math.round(rng.range(3.0, 3.6) * 100) / 100, sube: sube || 0, lado: rng.next() < 0.5 ? 1 : -1 });
     // ----- Tramos que piden habilidad (bloque 3) -----
     const grietaLarga = () => { const g = Math.min(rng.range(L(5.4, 5.9), L(5.9, 6.4)), HABILIDADES.salto_largo.largo - 1.6); T.push({ tipo: 'grieta', largo: g + 2 * BORDE, requiere: 'salto_largo' }); };
@@ -2396,7 +2431,7 @@
         () => { grieta(); llano(8); abismo(R(L(2, 4)), L(0.5, 2)); llano(12, { control: true }); }
       ]);
       // (con cuevas, uno menos por cada túnel o desfiladero: la ruta no se alarga tanto que no quepa)
-      const nOtros = Math.max(0, nB - 2 - (cuevas && !pruebas ? nCuevas(cuevas).reduce((a, b) => a + b, 0) : 0) - (castillos && !pruebas ? 1 + (dBase > 0.5 ? 1 : 0) : 0));
+      const nOtros = Math.max(0, nB - 2 - (cuevas && !pruebas ? nCuevas(cuevas).reduce((a, b) => a + b, 0) : 0) - (castillos && !pruebas ? 1 + (dBase > 0.5 ? 1 : 0) + 1 + (dBase > 0.6 ? 1 : 0) : 0));
       while (otros.length > nOtros) otros.splice(rng.int(0, otros.length - 1), 1);
       const aguaM = bioma === 'volcanico' ? agua : agua; // (la lava es «agua» que no se nada)
       elegidos = nuevos.concat(otros, nB >= 3 ? aguaM : [aguaM[rng.int(0, 1)]]);
@@ -2433,8 +2468,9 @@
       // con castillos, además una muralla (corta) en medio de los especiales
       const especiales = Array.from({ length: nC }, (_, i) => i % 2 === 0 ? 'tunel' : 'desfiladero');
       if (castillos && nPruebas - 1 > especiales.length) especiales.splice(Math.floor(especiales.length / 2), 0, 'muralla');
+      if (castillos && nPruebas - 1 > especiales.length) especiales.push('interior');
       const nE = especiales.length, conCueva = new Map(Array.from({ length: nE }, (_, i) => [Math.round((i + 1) * nPruebas / (nE + 1)) - 1, especiales[i]]));
-      const ESPECIAL = { tunel: () => { llano(6); tunel(true); llano(6); }, desfiladero: () => { llano(6); desfiladero(true); llano(6); }, muralla: () => { llano(6); muralla(true); llano(8); } };
+      const ESPECIAL = { tunel: () => { llano(6); tunel(true); llano(6); }, desfiladero: () => { llano(6); desfiladero(true); llano(6); }, muralla: () => { llano(6); muralla(true); llano(8); }, interior: () => { llano(6); interior(true); llano(6); } };
       for (let k = 0; k < nPruebas; k++) {
         const c = conCueva.has(k) ? ESPECIAL[conCueva.get(k)] : conectores[rng.int(0, conectores.length - 1)];
         elegidos.push(() => { prueba(k + 1); c(); });
@@ -2458,7 +2494,11 @@
       for (let k = 0; k < nD; k++) elegidos.push(() => { llano(7); desfiladero(); llano(8); });
     }
     // Murallas (opción castillos): 1 (2 con dificultad > 0,5)
-    if (mundo && castillos && !nPruebas) for (let k = 0, n = 1 + (dBase > 0.5 ? 1 : 0); k < n; k++) elegidos.push(() => { llano(8); muralla(); llano(12, { control: true }); });
+    if (mundo && castillos && !nPruebas) {
+      for (let k = 0, n = 1 + (dBase > 0.5 ? 1 : 0); k < n; k++) elegidos.push(() => { llano(8); muralla(); llano(12, { control: true }); });
+      // e interiores del castillo: 1 (2 con dificultad > 0,6)
+      for (let k = 0, n = 1 + (dBase > 0.6 ? 1 : 0); k < n; k++) elegidos.push(() => { llano(8); interior(); llano(10); });
+    }
     if (!nPruebas) for (let k = elegidos.length - 1; k > 0; k--) { const j = rng.int(0, k); [elegidos[k], elegidos[j]] = [elegidos[j], elegidos[k]]; }
     if (!mundo) {
       elegidos.forEach(b => b());
@@ -2491,6 +2531,16 @@
     // la cumbre: meseta ancha, pico estrecho o mirador sobre el valle
     const forma = ['meseta', 'pico', 'mirador'][rng.int(0, 2)];
     const cumbre = { meseta: [rng.range(32, 40), ANCHO + 5], pico: [rng.range(16, 20), ANCHO + 1], mirador: [rng.range(24, 30), ANCHO + 3] }[forma];
+    if (castillos) { // (con castillos, la cumbre es el castillo)
+      // Castillo: puerta con rastrillo en una muralla de lado a lado, patio entre dos lienzos y la torre del homenaje al fondo
+      // (K m de lado, con la ruta acabando en su centro): escalera de piedra al balcón (4 m) y repisas de 2 m en zigzag por la
+      // fachada hasta lo alto, donde está la meta
+      const r2 = v => Math.round(v * 100) / 100, K = r2(rng.range(8.5, 10)), patio = r2(rng.range(16, 20)), nR = R(L(3, 5)), alto = 7.5;
+      const puerta = { u: 7.5, grosor: 3, hueco: 3.6, alto, arco: 5.2, ciclo: { periodo: r2(rng.range(L(6, 4.5), L(7, 5.5))), abierto: r2(rng.range(L(0.6, 0.5), L(0.7, 0.58))), mueve: 1, fase: r2(rng.next()) } };
+      const uCara = 9 + patio, torre = { K, uCara, alto: 4 + (nR + 1) * 2, balcon: 4, repisas: nR, paso: 2 };
+      T.push({ tipo: 'castillo', largo: uCara + K / 2, cumbre: true, forma: 'castillo', anchoCumbre: ANCHO + 6, final: fin, puerta, torre, patio });
+      return T;
+    }
     T.push({ tipo: 'llano', largo: cumbre[0], cumbre: true, forma, anchoCumbre: cumbre[1], final: fin });
     return T;
   }
@@ -2665,7 +2715,7 @@
     let H = baseEn(eje[0].x, eje[0].z) + (mundo ? 0.3 : 12);
     for (const tr of tramos) {
       tr.h0 = H;
-      if (tr.tipo === 'rampa' || tr.tipo === 'paso' || tr.tipo === 'tunel' || tr.tipo === 'desfiladero' || tr.tipo === 'muralla') H += tr.sube;
+      if (tr.tipo === 'rampa' || tr.tipo === 'paso' || tr.tipo === 'tunel' || tr.tipo === 'desfiladero' || tr.tipo === 'muralla' || tr.tipo === 'interior') H += tr.sube;
       else if (tr.tipo === 'escalones') H += tr.n * tr.alto;
       else if (tr.tipo === 'abismo' || tr.tipo === 'pilares' || tr.tipo === 'rio') H += tr.sube;
       else if (tr.tipo === 'muro') H += tr.alto;
@@ -2693,7 +2743,7 @@
         }
         case 'muralla': // suelo hasta el pie de la escalera; luego, el barranco que cruza la muralla; al otro lado, h1
           return u < tr.uR ? { h: tr.h0 } : u > tr.largo - p * 0.8 ? { h: tr.h1 } : { h: tr.h0, hueco: true };
-        case 'tunel': case 'desfiladero': { // garganta tallada (más ancha que el hueco libre: las paredes exactas son sólidos)
+        case 'tunel': case 'interior': case 'desfiladero': { // garganta tallada (más ancha que el hueco libre: las paredes exactas son sólidos)
           const pt = parteEn(tr, u), off = zigEn(pt, u), h = tr.h0 + pt.dh, MW = ANCHO + 8, dl = lat - off;
           const media = pt.ancho / 2 + BORDE_PASO;
           if (pt.tipo === 'paso' && pt.variante === 'cornisa') { // repisa: pared de un lado, vacío del otro
@@ -2842,11 +2892,11 @@
       }
     }
     // el suelo de los túneles, de grava (sin hierba); el de los desfiladeros, de senda
-    for (const tr of tramos) if (tr.tipo === 'tunel' || tr.tipo === 'desfiladero') {
+    for (const tr of tramos) if (tr.tipo === 'tunel' || tr.tipo === 'interior' || tr.tipo === 'desfiladero') {
       for (let u = 0; u <= tr.largo; u += 0.5) { const pt = parteEn(tr, u), off = zigEn(pt, u);
         for (let lat = -pt.ancho / 2 - BORDE_PASO; lat <= pt.ancho / 2 + BORDE_PASO; lat += 0.5) {
           const q = aMundo(tr.s0 + u, off + lat), g = aRejilla(esc, q.x, q.z), i = Math.round(g.gi), j = Math.round(g.gj);
-          if (i >= 0 && j >= 0 && i < r && j < r) t.materiales[j * r + i] = tr.tipo === 'tunel' ? pal.lecho : pal.senda;
+          if (i >= 0 && j >= 0 && i < r && j < r) t.materiales[j * r + i] = tr.tipo === 'desfiladero' ? pal.senda : pal.lecho;
         } }
     }
     t.rocaPared = t.rocaPared || pal.roca;
@@ -2878,7 +2928,7 @@
       if (tr.tipo === 'muralla') {
         // cajas de piedra (sólidos): la muralla de la puerta (de lado a lado, con el hueco y el dintel del arco), el adarve
         // (segmentos de ≤ 2 m) y las torres, con parapetos de 1,2 m a los lados; la escalera de piedra, elemento aparte
-        const redo = v => Math.round(v * 100) / 100, cajas = [], PIEDRA_M = { templado: 'piedra/t05', otono: 'piedra/t01', desierto: 'piedra/t04', nevado: 'piedra/t03', volcanico: 'piedra/t06', tropical: 'piedra/t05' }[t.bioma] || 'piedra/t05';
+        const redo = v => Math.round(v * 100) / 100, cajas = [], PIEDRA_M = PIEDRA_CASTILLO[t.bioma] || PIEDRA_CASTILLO.templado;
         const rotA = s => { const a = aMundo(s - 0.5, 0), b = aMundo(s + 0.5, 0); return Math.atan2(b.x - a.x, b.z - a.z) * 180 / Math.PI; };
         const fondoBajo = (sm, lat, w, l) => { let m = Infinity; for (const du of [-l / 2, 0, l / 2]) for (const dl of [-w / 2, 0, w / 2]) { const q = aMundo(sm + du, lat + dl); m = Math.min(m, alturaEn(esc, q.x, q.z)); } return m - 0.6; };
         const caja = (tipo, sm, lat, ancho, largo, abajo, arriba, rot) => { const q = aMundo(sm, lat); const c = { tipo, x: redo(q.x), z: redo(q.z), rot: redo(rot == null ? rotA(sm) : rot), ancho: redo(ancho), largo: redo(largo), abajo: redo(abajo), arriba: redo(arriba) }; cajas.push(c); return c; };
@@ -2913,11 +2963,11 @@
         tr.escEl.rotY = Math.round(rotA(sE)); tr.escEl.y = tr.h0 - alturaEn(esc, qE.x, qE.z);
         moneda(tr.s0 + (tr.piezas[0].u0 + tr.piezas[0].u1) / 2, 0, tr.h0 + tr.alto);
       }
-      if (tr.tipo === 'tunel' || tr.tipo === 'desfiladero') {
+      if (tr.tipo === 'tunel' || tr.tipo === 'interior' || tr.tipo === 'desfiladero') {
         // segmentos de ≤ 2 m por parte (el borde de cada parte, en el borde de un segmento): centro del hueco, giro, ancho libre,
         // suelo y techo (absolutos); paredes (cajas de G m de grueso pegadas al hueco, hasta el techo o lo alto de la garganta)
         // y techo (del techo a la cima de la montaña, metido en las paredes de terreno)
-        const cubierto = tr.tipo === 'tunel', G = BORDE_PASO + 1.4, cima = tr.h0 + tr.sube + tr.monte, segs = [], luces = [], redo = v => Math.round(v * 100) / 100;
+        const cubierto = tr.tipo !== 'desfiladero', G = BORDE_PASO + 1.4, cima = tr.h0 + tr.sube + tr.monte, segs = [], luces = [], redo = v => Math.round(v * 100) / 100;
         for (const pt of tr.partes) {
           // (el foso, en tres: los dos bordes con suelo y el hueco tallado en medio)
           const nS = Math.max(1, Math.ceil((pt.u1 - pt.u0) / 2 - 1e-9)), cortes = pt.tipo === 'foso' ? [pt.u0, pt.u0 + p * 0.8, pt.u1 - p * 0.8, pt.u1] : Array.from({ length: nS + 1 }, (_, k) => pt.u0 + (pt.u1 - pt.u0) * k / nS);
@@ -2942,9 +2992,19 @@
           luces.push({ x: redo(w.x), y: redo(tr.h0 + pt.dh + 2.2), z: redo(w.z) });
         }
         const m = aMundo(tr.s0 + tr.largo / 2, 0);
-        const el = crearElemento(esc, tr.tipo, redo(m.x), redo(m.z), Object.assign({ segmentos: segs, nombre: cubierto ? 'Túnel' : 'Desfiladero' }, cubierto ? { luces, oscuro: tr.largo > 30 } : {}));
+        const el = crearElemento(esc, tr.tipo, redo(m.x), redo(m.z), Object.assign({ segmentos: segs, nombre: { tunel: 'Túnel', interior: 'Interior del castillo', desfiladero: 'Desfiladero' }[tr.tipo] }, cubierto ? { luces, oscuro: tr.largo > 30 } : {},
+          tr.tipo === 'interior' ? { textura: PIEDRA_CASTILLO[t.bioma] || PIEDRA_CASTILLO.templado } : {}));
         el.y = tr.h0 - alturaEn(esc, el.x, el.z); // (la base: el suelo de la boca; puede ser negativa si el centro cae en un foso)
         tr.el = el;
+        // mecanismos del interior: rastrillos (en medio de su parte) y puentes levadizos (bisagra en el borde de allá del foso)
+        if (tr.tipo === 'interior') for (const pt of tr.partes) if (pt.ciclo) {
+          const puente = pt.tipo === 'foso', um = puente ? pt.u1 : (pt.u0 + pt.u1) / 2, sm = tr.s0 + um, q = aMundo(sm, 0), a = aMundo(sm - 0.5, 0), b = aMundo(sm + 0.5, 0);
+          const props = Object.assign({ clase: puente ? 'puente' : 'rastrillo', ancho: redo(pt.ancho + 0.2), suelo: redo(tr.h0 + pt.dh), alto: redo(pt.alto), ciclo: pt.ciclo, s: redo(sm) },
+            puente ? { largo: redo(pt.u1 - pt.u0 + 0.3), nombre: 'Puente levadizo' } : { grosor: 0.25, nombre: 'Rastrillo' });
+          const me = crearElemento(esc, puente ? 'puente_levadizo' : 'rastrillo', redo(q.x), redo(q.z), props);
+          me.rotY = redo(Math.atan2(b.x - a.x, b.z - a.z) * 180 / Math.PI); me.y = tr.h0 + pt.dh - alturaEn(esc, me.x, me.z);
+          (tr.mecanismos = tr.mecanismos || []).push(me); pt.el = me;
+        }
       }
       if (tr.control) { const q = en(tr.s0 + tr.largo / 2); const el = crearElemento(esc, 'checkpoint', q.x, q.z, { orden: ++nControl, ancho: ANCHO * 2 - 2, alto: 5, nombre: 'Control ' + nControl }); el.rotY = rotEn(tr.s0 + tr.largo / 2); }
       if (tr.tipo === 'grieta') moneda(tr.s0 + tr.largo / 2, 0, tr.h0 + 1);
@@ -3080,9 +3140,56 @@
         }
         moneda(sPared + 3, 0, tr.h1);
       }
+      if (tr.tipo === 'castillo') {
+        // cajas de piedra (sólidos, como la muralla): lienzo de la puerta con dos torreones y el dintel, los lienzos del patio, la
+        // torre del homenaje, el balcón y las repisas, y los parapetos de lo alto (en tres lados: por delante se sube)
+        const redo = v => Math.round(v * 100) / 100, cajas = [], P = tr.puerta, Tq = tr.torre, Ac = tr.anchoCumbre, h0 = tr.h0;
+        const rotA = s => { const a = aMundo(s - 0.5, 0), b = aMundo(s + 0.5, 0); return Math.atan2(b.x - a.x, b.z - a.z) * 180 / Math.PI; };
+        const fondoBajo = (sm, lat, w, l) => { let m = Infinity; for (const du of [-l / 2, 0, l / 2]) for (const dl of [-w / 2, 0, w / 2]) { const q = aMundo(sm + du, lat + dl); m = Math.min(m, alturaEn(esc, q.x, q.z)); } return Math.min(h0, m) - 0.6; };
+        const sK = tr.s0 + Tq.uCara + Tq.K / 2, rotK = rotA(Math.min(sK, total - 0.6)); // (la torre, recta: con el giro de su cara)
+        const caja = (tipo, sm, lat, ancho, largo, abajo, arriba, rot) => { const q = aMundo(sm, lat); const c = { tipo, x: redo(q.x), z: redo(q.z), rot: redo(rot == null ? rotA(Math.min(sm, total - 0.6)) : rot), ancho: redo(ancho), largo: redo(largo), abajo: redo(abajo), arriba: redo(arriba) }; cajas.push(c); return c; };
+        const sP = tr.s0 + P.u, Wl = Ac + 5 - P.hueco / 2;
+        for (const sg of [-1, 1]) {
+          caja('muro', sP, sg * (P.hueco / 2 + Wl / 2), Wl, P.grosor, fondoBajo(sP, sg * (P.hueco / 2 + Wl / 2), Wl, P.grosor), h0 + P.alto);
+          caja('torreon', sP, sg * (P.hueco / 2 + 2), 4, 4.4, fondoBajo(sP, sg * (P.hueco / 2 + 2), 4, 4.4), h0 + P.alto + 2.5);
+        }
+        caja('dintel', sP, 0, P.hueco + 0.3, P.grosor, h0 + P.arco, h0 + P.alto);
+        // lienzos del patio, de la puerta a la torre
+        const sA = sP + P.grosor / 2, sB = tr.s0 + Tq.uCara, nL = Math.max(1, Math.ceil((sB - sA) / 4));
+        for (let k = 0; k < nL; k++) { const s0 = sA + (sB - sA) * k / nL, s1 = sA + (sB - sA) * (k + 1) / nL, sm = (s0 + s1) / 2;
+          for (const sg of [-1, 1]) caja('muro', sm, sg * (ANCHO + 3), 2, s1 - s0 + 0.08, fondoBajo(sm, sg * (ANCHO + 3), 2, s1 - s0), h0 + P.alto - 1.5); }
+        // la torre del homenaje y lo de su fachada
+        const qK = aMundo(sK, 0), top = h0 + Tq.alto;
+        const cK = caja('homenaje', sK, 0, Tq.K, Tq.K, fondoBajo(sK, 0, Tq.K, Tq.K), top, rotK);
+        const fx = Math.sin(rotK * Math.PI / 180), fz = Math.cos(rotK * Math.PI / 180), rx = fz, rz = -fx; // (+z local: hacia el fondo; +x local)
+        const enK = (w, l) => ({ x: qK.x + rx * w + fx * l, z: qK.z + rz * w + fz * l }); // w: lateral (x local), l: hacia el fondo
+        const cajaK = (tipo, w, l, ancho, largo, abajo, arriba) => { const q = enK(w, l); const c = { tipo, x: redo(q.x), z: redo(q.z), rot: redo(rotK), ancho: redo(ancho), largo: redo(largo), abajo: redo(abajo), arriba: redo(arriba) }; cajas.push(c); return c; };
+        for (const sg of [-1, 1]) cajaK('parapeto', sg * (Tq.K / 2 - 0.25), 0, 0.5, Tq.K, top - 0.1, top + 1.2);
+        cajaK('parapeto', 0, Tq.K / 2 - 0.25, Tq.K, 0.5, top - 0.1, top + 1.2);
+        // balcón a 4 m pegado a la fachada (2,4 m de vuelo) y repisas de 2,2 × 1,8 m cada 2 m, en zigzag (±2,3 m)
+        const cara = -Tq.K / 2, escalones = [];
+        const balcon = cajaK('balcon', 0, cara - 1.2, Tq.K, 2.4, h0 + Tq.balcon - 0.5, h0 + Tq.balcon);
+        escalones.push(balcon);
+        for (let k = 1; k <= Tq.repisas; k++) { const y = h0 + Tq.balcon + k * Tq.paso; escalones.push(cajaK('repisa', (k % 2 ? 1 : -1) * 2.3, cara - 0.9, 2.2, 1.8, y - 0.4, y)); }
+        tr.escalonesCastillo = escalones; tr.cajaHomenaje = cK;
+        tr.el = crearElemento(esc, 'castillo', redo(qK.x), redo(qK.z), { cajas, textura: PIEDRA_CASTILLO[t.bioma] || PIEDRA_CASTILLO.templado, nieve: !!pal.nieve, bandera: pal.gema || '#c0392b', nombre: 'Castillo' });
+        tr.el.y = h0 - alturaEn(esc, tr.el.x, tr.el.z);
+        // escalera de piedra del patio al balcón (sube hacia la torre, a la izquierda de la fachada)
+        const lE = redo(Tq.balcon * 1.4), qE = enK(-(Tq.K / 2 - 1.3), cara - 2.4 - lE / 2);
+        tr.escEl = crearElemento(esc, 'escalera', redo(qE.x), redo(qE.z), { ancho: 2, alto: Tq.balcon, largo: lE, textura: PIEDRA_CASTILLO[t.bioma] || PIEDRA_CASTILLO.templado, nombre: 'Escalera del homenaje' });
+        tr.escEl.rotY = Math.round(rotK); tr.escEl.y = h0 - alturaEn(esc, qE.x, qE.z);
+        tr.pieEscalera = enK(-(Tq.K / 2 - 1.3), cara - 2.4 - lE - 0.6); tr.altoEscalera = enK(-(Tq.K / 2 - 1.3), cara - 2.4);
+        // el rastrillo de la puerta (sube y baja con su ritmo)
+        const qR = aMundo(sP, 0);
+        const ra = crearElemento(esc, 'rastrillo', redo(qR.x), redo(qR.z), { clase: 'rastrillo', ancho: redo(P.hueco + 0.2), suelo: redo(h0), alto: redo(P.arco), grosor: 0.25, ciclo: P.ciclo, s: redo(sP), nombre: 'Rastrillo del castillo' });
+        ra.rotY = redo(rotA(sP)); ra.y = h0 - alturaEn(esc, ra.x, ra.z);
+        tr.mecanismos = [ra];
+        moneda(tr.s0 + 9 + tr.patio / 2, 0, h0);
+      }
       if (tr.cumbre) { // (en el mundo pequeño, en el último punto de la ruta)
         const sMeta = mundo ? eje[eje.length - 1].s : tr.s0 + tr.largo * 0.6, q = en(sMeta);
         const meta = crearElemento(esc, 'meta', q.x, q.z, { ancho: ANCHO * 2, alto: 6 }); meta.rotY = rotEn(sMeta);
+        if (tr.tipo === 'castillo') { meta.x = tr.el.x; meta.z = tr.el.z; meta.props.ancho = Math.round(tr.torre.K * 0.6 * 10) / 10; meta.props.alto = 3; meta.y = tr.h0 + tr.torre.alto - alturaEn(esc, meta.x, meta.z); }
         tr.sMeta = sMeta;
         tr.meta = meta;
       }
@@ -3257,6 +3364,9 @@
       if (momento != null) { o.momento = r2(momento); o.periodo = r2(periodo); }
       out.push(Object.assign(o, extra || {}));
     };
+    // caja girada { x, z, rot, ancho (X local), largo (Z local), arriba } → polígono de su cara de arriba
+    const poliCaja = c => { const a = c.rot * Math.PI / 180, fx = Math.sin(a), fz = Math.cos(a), rx = Math.cos(a), rz = -Math.sin(a);
+      return { poli: [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => ({ x: c.x + rx * i * c.ancho / 2 + fx * j * c.largo / 2, z: c.z + rz * i * c.ancho / 2 + fz * j * c.largo / 2 })), r: 0, y: c.arriba }; };
     const cadena = (tipo, tr, formas) => { for (let k = 1; k < formas.length; k++) salto(tipo, tr, formas[k - 1], formas[k]); };
     for (const tr of tramos) {
       if (tr.tipo === 'escalones') {
@@ -3268,8 +3378,7 @@
       if (tr.tipo === 'muralla' && tr.cajasPieza) {
         // escalera (acceso, andando) y, de pieza en pieza (el tramo roto del adarve y las torres), saltos de caja a caja; de la
         // última torre al otro lado del barranco
-        const poli = c => { const a = c.rot * Math.PI / 180, fx = Math.sin(a), fz = Math.cos(a), rx = Math.cos(a), rz = -Math.sin(a);
-          return { poli: [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => ({ x: c.x + rx * i * c.ancho / 2 + fx * j * c.largo / 2, z: c.z + rz * i * c.ancho / 2 + fz * j * c.largo / 2 })), r: 0, y: c.arriba }; };
+        const poli = poliCaja;
         const e = tr.escEl, pie = aM(tr.s0 + tr.esc.u0 - 0.6, 0), alto = aM(tr.s0 + tr.esc.u1, 0);
         out.push({ tipo: 'acceso', medio: 'escalera', desde: { x: r2(pie.x), y: r2(tr.h0), z: r2(pie.z) }, hasta: { x: r2(alto.x), y: r2(tr.h0 + tr.alto), z: r2(alto.z) }, distancia: r2(Math.hypot(alto.x - pie.x, alto.z - pie.z)), subida: r2(tr.alto), tramo: tramos.indexOf(tr) });
         void e;
@@ -3277,7 +3386,15 @@
         const ult = tr.cajasPieza[tr.cajasPieza.length - 1];
         salto('muralla', tr, poli(ult[ult.length - 1]), borde(tr, 1, tr.h1));
       }
-      if (tr.tipo === 'tunel') for (const pt of tr.partes) {
+      if (tr.tipo === 'castillo' && tr.escalonesCastillo) {
+        // escalera del patio al balcón (andando) y, de repisa en repisa, hasta lo alto de la torre del homenaje
+        const pie = tr.pieEscalera, al = tr.altoEscalera;
+        out.push({ tipo: 'acceso', medio: 'escalera', desde: { x: r2(pie.x), y: r2(tr.h0), z: r2(pie.z) }, hasta: { x: r2(al.x), y: r2(tr.h0 + tr.torre.balcon), z: r2(al.z) }, distancia: r2(Math.hypot(al.x - pie.x, al.z - pie.z)), subida: r2(tr.torre.balcon), tramo: tramos.indexOf(tr) });
+        cadena('castillo', tr, tr.escalonesCastillo.concat([tr.cajaHomenaje]).map(poliCaja));
+      }
+      if (tr.tipo === 'tunel' || tr.tipo === 'interior') for (const pt of tr.partes) {
+        // el puente levadizo: se cruza andando cuando está bajado (con su mecanismo y su ciclo)
+        if (pt.tipo === 'foso' && pt.puente) { const t2 = { s0: tr.s0 + pt.u0, s1: tr.s0 + pt.u1 }, W = Math.min(1.2, pt.ancho / 2 - 0.3); salto('puente_levadizo', tr, borde(t2, 0, tr.h0 + pt.dh, W), borde(t2, 1, tr.h0 + pt.dh, W), { mecanismo: pt.el && pt.el.id, ciclo: pt.ciclo }); continue; }
         // el foso, por el hueco (ancho libre); los peldaños, al pie (suben sin avanzar)
         if (pt.tipo === 'foso') cadena('foso', tr, [borde({ s0: tr.s0 + pt.u0, s1: tr.s0 + pt.u1 }, 0, tr.h0 + pt.dh, Math.min(1.2, pt.ancho / 2 - 0.3)), borde({ s0: tr.s0 + pt.u0, s1: tr.s0 + pt.u1 }, 1, tr.h0 + pt.dh, Math.min(1.2, pt.ancho / 2 - 0.3))]);
         if (pt.tipo === 'peldano') { const a = aM(tr.s0 + pt.u0, 0); out.push({ tipo: 'escalon', desde: { x: r2(a.x), y: r2(tr.h0 + pt.dh - pt.sube), z: r2(a.z) }, hasta: { x: r2(a.x), y: r2(tr.h0 + pt.dh), z: r2(a.z) }, distancia: 0, subida: r2(pt.sube), techo: r2(pt.alto), tramo: tramos.indexOf(tr) }); }
@@ -3400,6 +3517,7 @@
     });
     // sobre la muralla, la ruta va por lo alto del adarve y de las torres
     const enCaja = (c, x, z) => { const a = c.rot * Math.PI / 180, dx = x - c.x, dz = z - c.z, l = dx * Math.sin(a) + dz * Math.cos(a), w = dx * Math.cos(a) - dz * Math.sin(a); return Math.abs(l) <= c.largo / 2 && Math.abs(w) <= c.ancho / 2; };
+    for (const tr of n.tramos) if (tr.tipo === 'castillo' && tr.cajaHomenaje) for (const q of ruta) if (q.s >= tr.s0 && enCaja(tr.cajaHomenaje, q.x, q.z)) q.y = tr.cajaHomenaje.arriba;
     for (const tr of n.tramos) if (tr.tipo === 'muralla' && tr.el) for (const q of ruta) if (q.s >= tr.s0 + tr.uR && q.s <= tr.s1) {
       const c = tr.el.props.cajas.find(c => (c.tipo === 'adarve' || c.tipo === 'torre') && enCaja(c, q.x, q.z));
       if (c) q.y = c.arriba;
@@ -3407,19 +3525,28 @@
     const nombre = { lago: 'poza' };
     const tramos = n.tramos.map(tr => Object.assign({ tipo: nombre[tr.tipo] || tr.tipo, s0: r2(tr.s0), s1: r2(tr.s1), h0: r2(tr.h0), h1: r2(tr.h1) }, tr.forma ? { cumbre: tr.forma } : {}, tr.tipo === 'paso' ? { paso: tr.variante, anchoPaso: tr.anchoPaso } : {}, tr.tipo === 'prueba' ? { prueba: 'prueba_' + tr.orden } : {},
       tr.tipo === 'muralla' && tr.el ? { id: tr.el.id, alto: tr.alto, puerta: r2(tr.s0 + tr.puerta.u), escalera: [r2(tr.s0 + tr.esc.u0), r2(tr.s0 + tr.esc.u1)], piezas: tr.piezas.map(pz => ({ tipo: pz.tipo, s0: r2(tr.s0 + pz.u0), s1: r2(tr.s0 + pz.u1), y: r2(tr.h0 + pz.y) })) } : {},
-      tr.tipo === 'tunel' || tr.tipo === 'desfiladero' ? { id: tr.el.id, ancho: tr.ancho, anchoMin: Math.min(...tr.partes.map(pt => pt.ancho)), partes: tr.partes.map(pt => Object.assign({ tipo: pt.tipo, s0: r2(tr.s0 + pt.u0), s1: r2(tr.s0 + pt.u1), ancho: pt.ancho },
+      tr.tipo === 'castillo' && tr.el ? { id: tr.el.id, puerta: r2(tr.s0 + tr.puerta.u), patio: [r2(tr.s0 + tr.puerta.u + tr.puerta.grosor / 2), r2(tr.s0 + tr.torre.uCara)], homenaje: { x: tr.cajaHomenaje.x, z: tr.cajaHomenaje.z, rot: tr.cajaHomenaje.rot, lado: tr.torre.K, alto: r2(tr.h0 + tr.torre.alto) } } : {},
+      tr.mecanismos ? { mecanismos: tr.mecanismos.map(m => m.id) } : {},
+      tr.tipo === 'tunel' || tr.tipo === 'interior' || tr.tipo === 'desfiladero' ? { id: tr.el.id, ancho: tr.ancho, anchoMin: Math.min(...tr.partes.map(pt => pt.ancho)), partes: tr.partes.map(pt => Object.assign({ tipo: pt.tipo, s0: r2(tr.s0 + pt.u0), s1: r2(tr.s0 + pt.u1), ancho: pt.ancho },
         pt.alto ? { techo: pt.alto } : {}, pt.variante ? { paso: pt.variante } : {})) } : {}));
     saltos = saltos || saltosPlataformas(esc, n);
     const limpio = j => { const o = Object.assign({}, j); delete o.tramo; return o; };
     const out = { ruta, saltos: saltos.map(limpio), tramos };
     if (n.tramos.some(tr => tr.tipo === 'prueba')) out.pruebas = listaPruebas(esc, n);
     // túneles y desfiladeros: sus segmentos (x, z: centro del hueco; rot; largo; ancho libre; suelo; techo, la cara de abajo)
-    for (const [tipo, clave] of [['tunel', 'tuneles'], ['desfiladero', 'desfiladeros']]) {
+    for (const [tipo, clave] of [['tunel', 'tuneles'], ['interior', 'interiores'], ['desfiladero', 'desfiladeros']]) {
       const trs = n.tramos.filter(tr => tr.tipo === tipo && tr.el);
       if (trs.length) out[clave] = trs.map(tr => Object.assign({ id: tr.el.id, s0: r2(tr.s0), s1: r2(tr.s1), cima: r2(tr.h0 + tr.sube + tr.monte),
-        tramos: tr.el.props.segmentos.map(sg => Object.assign({ x: sg.x, z: sg.z, rot: sg.rot, largo: sg.largo, ancho: sg.ancho, suelo: sg.suelo }, tipo === 'tunel' ? { techo: sg.techo } : {}, { parte: sg.parte }, sg.paso ? { paso: sg.paso } : {}, sg.foso ? { foso: true } : {})) },
-        tipo === 'tunel' ? { luces: tr.el.props.luces, oscuro: tr.el.props.oscuro } : {}));
+        tramos: tr.el.props.segmentos.map(sg => Object.assign({ x: sg.x, z: sg.z, rot: sg.rot, largo: sg.largo, ancho: sg.ancho, suelo: sg.suelo }, tipo !== 'desfiladero' ? { techo: sg.techo } : {}, { parte: sg.parte }, sg.paso ? { paso: sg.paso } : {}, sg.foso ? { foso: true } : {})) },
+        tipo !== 'desfiladero' ? { luces: tr.el.props.luces, oscuro: tr.el.props.oscuro } : {}));
     }
+    // mecanismos (rastrillos y puentes levadizos), en orden de ruta: estado con Escenario.estadoMecanismo(m, t)
+    const mecs = esc.elementos.filter(e => e.tipo === 'rastrillo' || e.tipo === 'puente_levadizo').sort((a, b) => a.props.s - b.props.s);
+    if (mecs.length) out.mecanismos = mecs.map(e => Object.assign({ id: e.id, clase: e.props.clase, s: e.props.s, x: e.x, z: e.z, rotY: e.rotY, ancho: e.props.ancho, suelo: e.props.suelo, ciclo: Object.assign({}, e.props.ciclo) },
+      e.props.clase === 'puente' ? { largo: e.props.largo, bisagra: { x: e.x, y: e.props.suelo, z: e.z } } : { alto: e.props.alto, grosor: e.props.grosor }));
+    const cas = n.tramos.find(tr => tr.tipo === 'castillo' && tr.el);
+    if (cas) out.castillo = { id: cas.el.id, s0: r2(cas.s0), s1: r2(cas.s1), puerta: r2(cas.s0 + cas.puerta.u), homenaje: { x: cas.cajaHomenaje.x, z: cas.cajaHomenaje.z, rot: cas.cajaHomenaje.rot, lado: cas.torre.K, alto: r2(cas.h0 + cas.torre.alto) },
+      meta: (() => { const m = esc.elementos.find(e => e.tipo === 'meta'); return m ? { x: m.x, y: r2(alturaEn(esc, m.x, m.z) + m.y), z: m.z } : null; })() };
     if (n.mundo) {
       // sólidos para chocar: las casas (caja girada rotY; a dos aguas, con la cumbrera a lo largo del ancho)
       out.solidos = esc.elementos.filter(e => e.tipo === 'casa').map(e => {
@@ -3435,9 +3562,9 @@
         if (e.tipo === 'apilado') p.piezas.forEach((q, k) => { const fino = q.aspecto === 'toldo' || q.aspecto === 'tejadillo' || q.aspecto === 'balcon';
           out.solidos.push(Object.assign({ id: e.id + ':' + k, x: q.x, z: q.z, rotY: e.rotY || 0, ancho: q.ancho, fondo: q.fondo, abajo: r2(fino ? b + q.alto - 0.2 : alturaEn(esc, q.x, q.z) + e.y - 0.3), arriba: r2(b + q.alto), forma: 'caja' }, fino ? { atravesable: true } : {})); });
         // murallas: todas sus cajas (lienzos, dintel, adarve, torres y parapetos)
-        if (e.tipo === 'muralla') p.cajas.forEach((c, k) => out.solidos.push({ id: e.id + ':' + k, x: c.x, z: c.z, rotY: c.rot, ancho: c.ancho, fondo: c.largo, abajo: c.abajo, arriba: c.arriba, forma: 'caja', parte: c.tipo }));
+        if (e.tipo === 'muralla' || e.tipo === 'castillo') p.cajas.forEach((c, k) => out.solidos.push({ id: e.id + ':' + k, x: c.x, z: c.z, rotY: c.rot, ancho: c.ancho, fondo: c.largo, abajo: c.abajo, arriba: c.arriba, forma: 'caja', parte: c.tipo }));
         // túneles y desfiladeros: las paredes (cajas pegadas al hueco libre) y, en el túnel, el techo (de techo a la cima)
-        if (e.tipo === 'tunel' || e.tipo === 'desfiladero') p.segmentos.forEach((sg, k) => {
+        if (e.tipo === 'tunel' || e.tipo === 'interior' || e.tipo === 'desfiladero') p.segmentos.forEach((sg, k) => {
           sg.paredes.forEach((w, i) => out.solidos.push({ id: e.id + ':' + k + ':' + i, x: w.x, z: w.z, rotY: sg.rot, ancho: w.grosor, fondo: sg.largo, abajo: w.abajo, arriba: w.arriba, forma: 'caja' }));
           if (sg.techo != null) out.solidos.push({ id: e.id + ':' + k + ':t', x: sg.x, z: sg.z, rotY: sg.rot, ancho: sg.anchoTecho, fondo: sg.largo, abajo: sg.techo, arriba: sg.cima, forma: 'caja' });
         });
@@ -3492,7 +3619,7 @@
         let prev = suelo(tr.s0 + 1, 0);
         for (let s = tr.s0 + 1.5; s < tr.s1 - 1; s += 0.5) { const h = suelo(s, 0); if (h - prev >= salto.alto) { mal.push(tr.tipo + ': escalón demasiado alto'); break; } prev = h; }
       }
-      if (tr.tipo === 'tunel' || tr.tipo === 'desfiladero') {
+      if (tr.tipo === 'tunel' || tr.tipo === 'interior' || tr.tipo === 'desfiladero') {
         // el suelo del hueco sigue el perfil (fuera de los fosos); las paredes no se rodean ni se suben (otra vuelta de la
         // ruta no cuenta); en la cornisa, vacío del lado abierto
         const otraVuelta = (s, lat) => { const q = aM(s, lat), g = aRejilla(esc, q.x, q.z), r = esc.terreno.res, i = n.ejeCercano[Math.round(g.gj) * r + Math.round(g.gi)]; return i >= 0 && Math.abs(eje[i].s - s) > 30; };
@@ -3639,6 +3766,18 @@
   const clasesPeligroMundo = bioma => CLASES_PELIGRO.slice(0, (ORDEN_MUNDO[bioma] != null ? ORDEN_MUNDO[bioma] : 0) + 1).filter(c => c !== 'llamarada' || bioma === 'volcanico');
   const frac = v => v - Math.floor(v);
 
+  // Estado de un mecanismo (rastrillo o puente levadizo) en el instante t (s desde el inicio de la partida): función pura,
+  // la misma que usa el juego. ciclo: { periodo, abierto (fracción del periodo del todo abierto: rastrillo arriba, puente
+  // bajado), mueve (s que tarda en cerrarse o abrirse), fase }. Cada periodo: abierto, se cierra, cerrado, se abre.
+  // Devuelve { nivel (1 = abierto del todo, 0 = cerrado), paso (se puede pasar: nivel 1), abajo (rastrillo: altura absoluta de
+  // la punta de abajo de la reja) o angulo (puente: grados que sube el tablero, 0 = tendido) }
+  function estadoMecanismo(m, t) {
+    const p = m.props || m, c = p.ciclo, P = c.periodo, f = frac(t / P + (c.fase || 0)), a = c.abierto, mv = Math.min((c.mueve || 0) / P, (1 - a) / 2);
+    const nivel = f < a ? 1 : f < a + mv ? 1 - (f - a) / mv : f < 1 - mv ? 0 : mv > 0 ? (f - (1 - mv)) / mv : 1;
+    const o = { nivel, paso: nivel >= 1 - 1e-9 };
+    if ((p.clase || m.clase) === 'puente') o.angulo = (1 - nivel) * 85; else o.abajo = (p.suelo != null ? p.suelo : 0) + nivel * (p.alto || 0);
+    return o;
+  }
   // Estado de un peligro en el instante t (s desde el inicio de la partida): función pura, la misma que usa el juego.
   // Devuelve { visible, activo, x, y, z, giro } (y = altura del centro; activo = hace daño; giro = ángulo de rodar o de balanceo)
   function estadoPeligro(el, t) {
@@ -4406,7 +4545,7 @@
   }
 
   const API = {
-    FORMATO, VERSION, RPG_BASE, nivelPlataformas, decorarMundo, comprobarNivelPlataformas, estadoPeligro, comprobarPeligros, comprobarPruebas, CLASES_PELIGRO, saltosPlataformas, rutaJuegoPlataformas, saltoCabe, requiereSalto, HABILIDADES, HABILIDADES_MUNDO, SALTO, BIOMAS_PLATAFORMAS, PALETAS_PLATAFORMAS, MATERIALES, MATERIAL_PIEDRA, ROCAS_PARED, piedraPared, riscosEnLaderas, perfilEscalones, BIOMAS, TIPOS, GRUPOS, PLANTILLAS, TIPOS_TERRENO, TIPOS_CAMINO, ESPECIES, ESTILOS_PUEBLO, ARBOLES_GLB, MEZCLA_BIOMA, registrarArbolGlb,
+    FORMATO, VERSION, RPG_BASE, nivelPlataformas, decorarMundo, comprobarNivelPlataformas, estadoPeligro, estadoMecanismo, comprobarPeligros, comprobarPruebas, CLASES_PELIGRO, saltosPlataformas, rutaJuegoPlataformas, saltoCabe, requiereSalto, HABILIDADES, HABILIDADES_MUNDO, SALTO, BIOMAS_PLATAFORMAS, PALETAS_PLATAFORMAS, MATERIALES, MATERIAL_PIEDRA, ROCAS_PARED, piedraPared, riscosEnLaderas, perfilEscalones, BIOMAS, TIPOS, GRUPOS, PLANTILLAS, TIPOS_TERRENO, TIPOS_CAMINO, ESPECIES, ESTILOS_PUEBLO, ARBOLES_GLB, MEZCLA_BIOMA, registrarArbolGlb,
     mulberry32, crearAzar, crearRuido, hashTexto, clamp, lerp,
     registrarTipo, registrarPlantilla, leerRuta, escribirRuta, cfgPuebloPorDefecto, radioPueblo,
     crearVacio, crear, generarTerreno, paso, idx, xDe, aRejilla, dentro, alturaEn, sueloEn, pendienteIdx, rangoAlturas, rangoCache, olvidarRango,

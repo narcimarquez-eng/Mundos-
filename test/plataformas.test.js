@@ -583,3 +583,37 @@ test('mundo pequeño con castillos: murallas con puerta, escalera, adarve roto y
   }
   assert.ok(!E.crear({ plantilla: 'plataformas', semilla: 4242, mundo: true, dificultad: 0.5, id: 'm' }).juego.tramos.some(t => t.tipo === 'muralla'));
 });
+
+test('mundo pequeño con castillos: castillo al final, interior con rastrillos y puente levadizo', () => {
+  // estadoMecanismo: abierto, se cierra, cerrado, se abre (cada periodo)
+  const m = { clase: 'rastrillo', suelo: 10, alto: 4, ciclo: { periodo: 10, abierto: 0.5, mueve: 1, fase: 0 } };
+  assert.deepStrictEqual([0, 2, 4.9].map(t => E.estadoMecanismo(m, t).paso), [true, true, true]);
+  assert.ok(!E.estadoMecanismo(m, 5.5).paso && Math.abs(E.estadoMecanismo(m, 5.5).nivel - 0.5) < 1e-9 && Math.abs(E.estadoMecanismo(m, 5.5).abajo - 12) < 1e-9);
+  assert.ok(E.estadoMecanismo(m, 7).nivel === 0 && E.estadoMecanismo(m, 7).abajo === 10 && Math.abs(E.estadoMecanismo(m, 9.5).nivel - 0.5) < 1e-9);
+  assert.strictEqual(E.estadoMecanismo(Object.assign({}, m, { clase: 'puente' }), 7).angulo, 85);
+  for (const [bioma, d, semilla] of [['templado', 0.3, 1000], ['volcanico', 0.9, 4242]]) {
+    const esc = E.crear({ plantilla: 'plataformas', semilla, bioma, dificultad: d, mundo: true, castillos: true, id: 'k' }), j = esc.juego, msg = bioma + ' ' + d;
+    assert.ok(j.jugable, msg + ': ' + j.problemas.slice(0, 2).join(' | '));
+    // el castillo es la cumbre: la ruta acaba en lo alto de la torre del homenaje, con la meta
+    const C = j.castillo, ult = j.tramos[j.tramos.length - 1];
+    assert.ok(C && ult.tipo === 'castillo' && ult.id === C.id);
+    assert.ok(Math.abs(j.ruta[j.ruta.length - 1].y - C.homenaje.alto) < 0.01 && Math.abs(C.meta.y - C.homenaje.alto) < 0.05, msg + ': meta arriba');
+    // se sube: escalera al balcón y repisas de 2 m hasta lo alto, todo con el salto normal
+    const sub = j.saltos.filter(x => x.tipo === 'castillo');
+    assert.ok(sub.length >= 4 && sub.every(x => E.saltoCabe(x, []) && Math.abs(x.subida - 2) < 0.01), msg + ': subida al homenaje');
+    assert.ok(Math.abs(sub[sub.length - 1].hasta.y - C.homenaje.alto) < 0.01);
+    // interiores: pasillos con techo (sólidos) y sus mecanismos; el del puente, en saltos
+    assert.strictEqual(j.interiores.length, 1 + (d > 0.6 ? 1 : 0));
+    for (const I of j.interiores) for (const sg of I.tramos) assert.ok(sg.techo - sg.suelo >= 3.4 - 1e-9 && j.solidos.some(o => o.id.startsWith(I.id + ':')));
+    for (const me of j.mecanismos) {
+      assert.ok(['rastrillo', 'puente'].includes(me.clase) && me.ciclo.periodo > 3 && me.ciclo.abierto > 0.3 && me.ciclo.abierto < 0.75);
+      assert.ok(esc.elementos.some(e => e.id === me.id));
+      if (me.clase === 'puente') {
+        const x = j.saltos.find(x => x.tipo === 'puente_levadizo' && x.mecanismo === me.id);
+        assert.ok(x && x.distancia > 3.5 && x.distancia <= me.largo, msg + ': el puente cubre el foso (' + (x && x.distancia) + ' / ' + me.largo + ')');
+      }
+    }
+    // el rastrillo de la puerta del castillo
+    assert.ok(j.mecanismos.some(me => me.clase === 'rastrillo' && Math.abs(me.s - C.puerta) < 0.01));
+  }
+});

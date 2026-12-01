@@ -821,10 +821,10 @@ registrarDibujo('solar', () => new THREE.Group());
 // techo (de la cara de abajo a la cima de la montaña); en los pasos «rocas», las paredes son dos peñascos. Todo en
 // coordenadas del mundo (el elemento no gira). En el túnel, antorchas en las paredes (props.luces)
 function dibujarGarganta(el, ctx) {
-  const g = new THREE.Group(), p = el.props, esc = ctx.esc, piedra = E.piedraPared(esc, el.x, el.z) || 'granito', mr = materialRoca(piedra, 3.2);
+  const g = new THREE.Group(), p = el.props, esc = ctx.esc, piedra = E.piedraPared(esc, el.x, el.z) || 'granito', mr = p.textura ? matFoto(p.textura, '#ffffff') : materialRoca(piedra, 3.2);
   // (el material de roca usa colores de vértice: blancos en las cajas)
   const geoCaja = (w, h, l) => { const geo = new THREE.BoxGeometry(w, h, l); geo.setAttribute('color', new THREE.Float32BufferAttribute(new Array(geo.attributes.position.count * 3).fill(1), 3)); return geo; };
-  const caja = (x, y0, y1, z, w, l, rot, m) => { const b = malla(geoCaja(w, y1 - y0, l), m); b.position.set(x - el.x, (y0 + y1) / 2 - ctx.baseY, z - el.z); b.rotation.y = rot * DEG; b.castShadow = b.receiveShadow = true; g.add(b); return b; };
+  const caja = (x, y0, y1, z, w, l, rot, m) => { const b = malla(p.textura ? uvEnMetros(new THREE.BoxGeometry(w, y1 - y0, l), 1.5) : geoCaja(w, y1 - y0, l), m); b.position.set(x - el.x, (y0 + y1) / 2 - ctx.baseY, z - el.z); b.rotation.y = rot * DEG; b.castShadow = b.receiveShadow = true; g.add(b); return b; };
   p.segmentos.forEach((sg, k) => {
     for (const w of sg.paredes) {
       if (sg.paso === 'rocas') { // peñasco: la caja del sólido, con forma de roca (algo más bajo que la pared de terreno)
@@ -849,7 +849,7 @@ function dibujarGarganta(el, ctx) {
 registrarDibujo('tunel', dibujarGarganta);
 // Muralla: cajas de sillería (la textura de piedra del mundo) y, encima de parapetos, lienzos y torres, almenas (merlones de
 // 0,6 m cada 1,2 m: solo se ven; el sólido es el parapeto). Con nieve, una capa blanca encima de lo alto
-registrarDibujo('muralla', (el, ctx) => {
+function dibujarCajasPiedra(el, ctx) {
   const g = new THREE.Group(), p = el.props, piedra = matFoto(p.textura || 'piedra/t05', '#ffffff'), nieve = p.nieve ? mat('#f4f7fa') : null;
   const caja = (x, y0, y1, z, w, l, rot, m) => { const b = malla(uvEnMetros(new THREE.BoxGeometry(w, y1 - y0, l), 1.5), m); b.position.set(x - el.x, (y0 + y1) / 2 - ctx.baseY, z - el.z); b.rotation.y = rot * DEG; b.castShadow = b.receiveShadow = true; g.add(b); return b; };
   // un punto a (lateral w, a lo largo l) del centro de la caja c
@@ -857,19 +857,60 @@ registrarDibujo('muralla', (el, ctx) => {
   for (const c of p.cajas) {
     caja(c.x, c.abajo, c.arriba, c.z, c.ancho, c.largo, c.rot, piedra);
     // almenas: a lo largo de los parapetos; en los lienzos de la puerta, a lo largo de su ancho
-    const almenas = c.tipo === 'parapeto' ? { n: Math.max(1, Math.round(c.largo / 1.2)), largo: true } : c.tipo === 'muro' || c.tipo === 'dintel' ? { n: Math.max(1, Math.round(c.ancho / 1.2)), largo: false } : null;
+    // (los lienzos del patio van a lo largo: sus almenas, a lo largo del largo)
+    const aLoLargo = c.tipo === 'parapeto' ? c.largo >= c.ancho : c.tipo === 'muro' && c.largo > c.ancho * 1.5;
+    const almenas = c.tipo === 'parapeto' || c.tipo === 'muro' || c.tipo === 'dintel' || c.tipo === 'torreon' ? { n: Math.max(1, Math.round((aLoLargo ? c.largo : c.ancho) / 1.2)), largo: aLoLargo } : null;
     if (almenas) for (let k = 0; k < almenas.n; k++) {
       const f = (k + 0.5) / almenas.n - 0.5, q = almenas.largo ? punto(c, 0, f * c.largo) : punto(c, f * c.ancho, 0);
       const w = almenas.largo ? c.ancho : 0.6, l = almenas.largo ? 0.6 : c.largo;
       caja(q.x, c.arriba, c.arriba + 0.6, q.z, w, l, c.rot, piedra);
       if (nieve) caja(q.x, c.arriba + 0.6, c.arriba + 0.68, q.z, w + 0.04, l + 0.04, c.rot, nieve);
     }
-    if (nieve && (c.tipo === 'parapeto' || c.tipo === 'muro' || c.tipo === 'dintel')) caja(c.x, c.arriba, c.arriba + 0.06, c.z, c.ancho + 0.04, c.largo + 0.04, c.rot, nieve);
+    if (nieve && c.tipo !== 'adarve' && c.tipo !== 'torre' && c.tipo !== 'homenaje' && c.tipo !== 'balcon' && c.tipo !== 'repisa') caja(c.x, c.arriba, c.arriba + 0.06, c.z, c.ancho + 0.04, c.largo + 0.04, c.rot, nieve);
+  }
+  // bandera en lo alto de la torre del homenaje (en la esquina de atrás)
+  const hk = p.cajas.find(c => c.tipo === 'homenaje');
+  if (hk && p.bandera) {
+    const q = punto(hk, -hk.ancho / 2 + 1, hk.largo / 2 - 1), asta = malla(new THREE.CylinderGeometry(0.06, 0.08, 5, 6), mat('#5a4a3a'));
+    asta.position.set(q.x - el.x, hk.arriba + 2.5 - ctx.baseY, q.z - el.z); g.add(asta);
+    const tela = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1.1), new THREE.MeshStandardMaterial({ color: p.bandera, side: THREE.DoubleSide, roughness: 0.8 }));
+    tela.position.set(q.x - el.x + 0.9, hk.arriba + 4.3 - ctx.baseY, q.z - el.z); g.add(tela);
+    g.userData.animar = t => { tela.rotation.y = Math.sin(t * 1.7) * 0.25; };
   }
   g.userData.sinEscala = true;
   return g;
+}
+registrarDibujo('muralla', dibujarCajasPiedra);
+registrarDibujo('castillo', dibujarCajasPiedra);
+// Rastrillo: reja de hierro que sube y baja con su ritmo (Escenario.estadoMecanismo); el elemento está a la altura del suelo
+registrarDibujo('rastrillo', (el) => {
+  const g = new THREE.Group(), p = el.props, hierro = mat('#2e2b28'), reja = new THREE.Group();
+  const nV = Math.max(3, Math.round(p.ancho / 0.35));
+  // (la reja cuelga de lo alto del hueco: al subir se recoge dentro del dintel; solo se ve lo que queda por debajo)
+  const barras = new THREE.Group(), puntas = new THREE.Group();
+  for (let k = 0; k <= nV; k++) { const b = malla(new THREE.BoxGeometry(0.08, 1, 0.08), hierro); b.position.set(-p.ancho / 2 + k * p.ancho / nV, -0.5, 0); barras.add(b); }
+  const travesanos = [];
+  for (let y = 0.4; y < p.alto; y += 0.6) { const b = malla(new THREE.BoxGeometry(p.ancho, 0.07, 0.1), hierro); travesanos.push([b, y]); reja.add(b); }
+  for (let k = 0; k <= nV; k++) { const pu = malla(new THREE.ConeGeometry(0.06, 0.25, 5), hierro); pu.rotation.x = Math.PI; pu.position.set(-p.ancho / 2 + k * p.ancho / nV, 0, 0); puntas.add(pu); }
+  barras.position.y = p.alto; reja.add(barras, puntas); g.add(reja);
+  g.userData.animar = t => { const e = E.estadoMecanismo(el, t), abajo = Math.min(p.alto - 0.02, e.abajo - p.suelo); // (altura sobre el suelo de la punta de la reja)
+    barras.scale.y = p.alto - abajo; puntas.position.y = abajo - 0.1; puntas.visible = abajo < p.alto - 0.3;
+    for (const [b, y] of travesanos) { b.position.y = y + abajo; b.visible = y + abajo < p.alto - 0.05; } };
+  g.userData.animar(0);
+  return g;
+});
+// Puente levadizo: tablero de madera con la bisagra en el borde de allá del foso (el elemento) y tendido hacia -z local
+registrarDibujo('puente_levadizo', (el) => {
+  const g = new THREE.Group(), p = el.props, tabla = matFoto('madera/t08', '#ffffff'), hierro = mat('#2e2b28'), bisagra = new THREE.Group();
+  const t = malla(uvEnMetros(new THREE.BoxGeometry(p.ancho, 0.3, p.largo), 1), tabla); t.position.set(0, -0.15, -p.largo / 2); bisagra.add(t);
+  for (const x of [-p.ancho / 2 + 0.1, p.ancho / 2 - 0.1]) { const f = malla(new THREE.BoxGeometry(0.1, 0.08, p.largo), hierro); f.position.set(x, 0.02, -p.largo / 2); bisagra.add(f); }
+  g.add(bisagra);
+  g.userData.animar = tt => { const e = E.estadoMecanismo(el, tt); bisagra.rotation.x = e.angulo * DEG; };
+  g.userData.animar(0);
+  return g;
 });
 registrarDibujo('desfiladero', dibujarGarganta);
+registrarDibujo('interior', dibujarGarganta);
 // Entrada apilada (cajas, barriles, pacas, carro con toldo, porche, pozo, muro de huerto, balcón): cada pieza ocupa su caja
 // (ancho × fondo, del suelo a su alto) y lo de arriba está justo a esa altura, que es por donde se pisa
 const MAT_AP = {};

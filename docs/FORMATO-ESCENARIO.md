@@ -96,6 +96,8 @@ Los puntos son de control: la línea real es una curva Catmull-Rom que pasa por 
 | `gema` | punto | `orden, color, tam`. Coleccionable de los desvíos del mundo pequeño (a `y` m sobre el suelo, como la moneda). |
 | `peligro` | punto | Peligro o enemigo del mundo pequeño: `clase` (`rodante`, `pinchos`, `patrulla`, `pendulo`, `llamarada`), `aspecto` (según el bioma) y los datos de su clase; ver «Peligros y enemigos». Solo se dibuja: el juego hace el choque con `Escenario.estadoPeligro`. |
 | `adorno` | punto | Decoración que solo se ve (sin sólido ni colisión): `tipo` (`valla`, `murete`, `ruina`, `carro`, `pozo`, `farol`, `tendedero`, `banderines`, `seta`, `tronco`, `hito`, `cantos`, `huesos`, `fumarola`, `cactus`), `largo` (m, para vallas, muretes, ruinas, cuerdas y troncos), `detalle` (1 siempre; 2 no se dibuja en calidad baja) y `semilla`. La plantilla de plataformas en el mundo pequeño los pone fuera de la parte pisable. |
+| `castillo`, `interior` | punto | Castillo de la cumbre (`cajas` como la muralla, `bandera`) e interior del castillo (como el túnel, con `textura` de sillería), con la opción `castillos`. |
+| `rastrillo`, `puente_levadizo` | punto | Mecanismos con ritmo (`ciclo`); ver «mecanismos» y `Escenario.estadoMecanismo`. |
 | `muralla` | punto | Muralla del mundo pequeño (opción `castillos`): `cajas` de piedra (ver «Murallas»), `textura`, `nieve`. Todas son sólidos. |
 | `tunel`, `desfiladero` | punto | Túnel o desfiladero del mundo pequeño (opción `cuevas`): `segmentos` (ver «Cuevas y desfiladeros»), y en el túnel `luces` (antorchas) y `oscuro`. Sus paredes y su techo son sólidos (`esc.juego.solidos`). |
 | `inicio` | punto | `color`. Salida del jugador, mirando a `rotY`. |
@@ -363,6 +365,29 @@ lado). En la ruta, `y` es la del adarve o de la torre que se pisa y `null` en lo
 `solidos` (`forma: 'caja'`, `parte`: `muro`, `dintel`, `adarve`, `torre` o `parapeto`; id `<id de la muralla>:<n>`). Elemento
 `muralla`: `cajas: [{ tipo, x, z, rot, ancho, largo, abajo, arriba }]`, `textura` (la piedra del mundo) y `nieve` (en el nevado,
 nieve sobre parapetos y almenas).
+
+**Castillo** (con `castillos`, la cumbre es un castillo; tramo final `{ tipo: 'castillo', id, puerta, patio: [s0, s1], homenaje }`):
+la puerta (lienzo de 7,5 m de lado a lado con dos torreones, arco de 5,2 m y un **rastrillo** con su ritmo), el patio (16–20 m
+entre dos lienzos) y, al fondo, la **torre del homenaje** (8,5–10 m de lado; la ruta acaba en su centro): una escalera de piedra
+del patio a un balcón a 4 m, repisas de 2,2 × 1,8 m cada 2 m en zigzag por la fachada (3–5) y lo alto (parapetos en tres lados;
+por delante se sube), con la **meta** y una bandera. En `saltos`, la escalera como `acceso` y, de repisa en repisa, tipo
+`castillo` (sube 2 m). En la ruta, `y` es lo alto de la torre dentro de ella. `esc.juego.castillo`: `{ id, s0, s1, puerta,
+homenaje: { x, z, rot, lado, alto (absoluta) }, meta: { x, y, z } }`. Todas sus cajas son sólidos (`parte`: `muro`, `torreon`,
+`dintel`, `homenaje`, `balcon`, `repisa`, `parapeto`).
+
+**Interior del castillo** (con `castillos`: 1, 2 con dificultad > 0,6; con `pruebas`, uno corto entre platós si cabe): tramo
+`{ tipo: 'interior', … }` y lista `interiores` con el mismo formato que los túneles (`tramos` con `techo`, `luces`, `oscuro`; sólidos
+igual). Un pasillo de sillería de 3,2–4 m de ancho y 3,4–4 m de techo; partes: `normal`, `rastrillo` (2,5 m, con un rastrillo),
+`sala` + `foso` (`puente`: un foso de 4,2–5,5 m con un **puente levadizo**, techo a 5,5 m) + `sala`, y `peldano` (2–3 peldaños de
+0,8–1 m: escalera). En `saltos`, el puente como `{ tipo: 'puente_levadizo', desde, hasta, distancia, subida: 0, mecanismo, ciclo }`
+(se cruza andando cuando está bajado; no hace falta saltar).
+
+**`mecanismos`** (en `esc.juego`, en orden de ruta): `{ id, clase: 'rastrillo'|'puente', s, x, z, rotY, ancho, suelo, ciclo:
+{ periodo, abierto, mueve, fase } }` y, en el rastrillo, `alto` (del hueco) y `grosor`; en el puente, `largo` y `bisagra` (`x, y, z`:
+el borde de allá del foso; el tablero se tiende hacia −Z local). `Escenario.estadoMecanismo(m, t)` (t en s desde el inicio de la
+partida) → `{ nivel (1 abierto, 0 cerrado), paso (se puede pasar), abajo (rastrillo: altura de la punta de la reja) | angulo
+(puente: grados que sube el tablero, 0 tendido, 85 alzado) }`. Cada periodo: abierto (`abierto` · periodo s), se cierra (`mueve`
+s), cerrado y se abre (`mueve` s). Los mecanismos no están en `solidos`: el juego los mueve con esa función.
 
 Plantilla **`mundo-plataformas`** («Mundo de plataformas»): la de plataformas con `mundo: true` (mismo nivel para la misma semilla y opciones).
 
