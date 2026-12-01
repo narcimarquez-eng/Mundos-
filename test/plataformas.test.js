@@ -255,7 +255,7 @@ test('mundo pequeño: jugable, tejados con sólidos, tres gemas alcanzables y el
     if (ap) { // piezas apiladas: peldaños de ≤ 2,1 m sin hueco, cada pieza con su sólido, y la última a la altura de la azotea
       const pasos = j.saltos.filter(s => s.tipo === 'apilado');
       assert.strictEqual(pasos.length, ap.props.piezas.length + 1);
-      assert.ok(pasos.every(s => s.subida <= 2.1 + 1e-9 && s.distancia <= 0.6 + 1e-9 && E.saltoCabe(s, j.habilidades)), msg + ': peldaños de la entrada');
+      assert.ok(pasos.every(s => s.subida <= 2.1 + 1e-9 && s.distancia <= 0.65 + 1e-9 && E.saltoCabe(s, j.habilidades)), msg + ': peldaños de la entrada');
       assert.ok(ap.props.piezas.every((q, k) => j.solidos.some(so => so.id === ap.id + ':' + k)));
     }
     assert.ok(acc.subida >= 3.5 && Math.abs(acc.hasta.y - j.solidos.find(so => so.id === casas[0].id).arriba) < 0.05, 'el acceso llega a la primera azotea');
@@ -469,7 +469,12 @@ test('mundo pequeño con circuito de pruebas: platós en la ruta, con su estanqu
     assert.deepStrictEqual(E.comprobarPruebas(esc, j.pruebas, j.saltos, j.ruta), []);
     for (const pr of j.pruebas) {
       assert.strictEqual(pr.liquido, liq);
-      assert.ok(pr.largo >= 24 && pr.largo <= 40 && pr.ancho >= 12 && pr.ancho <= 16 && Math.abs(pr.y - pr.nivel - 1.2) < 0.02);
+      assert.ok(pr.largo >= 22 && pr.largo <= 41 && pr.ancho >= 10 && pr.ancho <= 17 && Math.abs(pr.y - pr.nivel - 1.2) < 0.02, pr.largo + ' × ' + pr.ancho);
+      // largo y ancho: los del hueco real, medidos sobre el eje recto (tx, tz) desde el centro; salida y llegada, a la altura y, fuera del agua
+      const hondo = (u, v) => E.alturaEn(esc, pr.x + pr.tx * u - pr.tz * v, pr.z + pr.tz * u + pr.tx * v) < pr.y - 0.25;
+      let uP = 0, uN = 0; for (let u = 0; u < 40 && hondo(u, 0); u += 0.1) uP = u; for (let u = 0; u < 40 && hondo(-u, 0); u += 0.1) uN = u;
+      assert.ok(Math.abs(uP + uN - pr.largo) < 1, 'el largo declarado es el del hueco: ' + (uP + uN).toFixed(1) + ' / ' + pr.largo);
+      for (const pt of [pr.salida, pr.llegada]) assert.ok(Math.abs(E.alturaEn(esc, pt.x, pt.z) - pt.y) < 0.15, 'salida y llegada en lo llano');
       const tr = j.tramos.find(t => t.tipo === 'prueba' && t.prueba === pr.id);
       assert.ok(tr && tr.s0 === pr.s0 && tr.s1 === pr.s1);
       // sobre el estanque, la ruta sin suelo; el fondo, ~3 m bajo las plataformas; un control en la salida

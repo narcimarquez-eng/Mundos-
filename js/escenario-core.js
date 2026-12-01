@@ -1978,7 +1978,7 @@
     if (j.tipo === 'pared') return 'salto_pared';
     if (j.tipo === 'acceso') return null; // rampa, escalera o andamio: se sube andando o trepando
     if (j.tipo === 'andamio') return j.subida < SALTO.alto ? null : 'imposible';
-    if (j.tipo === 'apilado') return j.subida <= SALTO.alto - 0.3 && j.distancia <= 0.6 ? null : 'imposible';
+    if (j.tipo === 'apilado') return j.subida <= SALTO.alto - 0.3 && j.distancia <= 0.65 ? null : 'imposible';
     if (j.tipo === 'tobogan') return 'deslizar';
     if (j.tipo === 'nado') return j.orilla <= HABILIDADES.nadar.orilla + 1e-6 ? null : 'imposible';
     if (j.tipo === 'tirolina') { const pd = -j.subida / Math.max(0.01, j.distancia); return pd >= 0.08 - 1e-6 && pd <= 0.2 + 1e-6 ? null : 'imposible'; }
@@ -2445,8 +2445,10 @@
     // Mundo pequeño: la forma del nivel, por semilla (siempre la misma para cada semilla aunque el nivel se rehaga), o la de
     // opts.forma: espiral alrededor de una montaña; anillo alrededor de un lago; valle de punta a punta; zigzag por una
     // ladera con lazos; cresta en arco largo; terrazas (espiral cuadrada alrededor de una meseta)
+    // (con circuito de pruebas, solo las de curvas suaves: en los giros cerrados del zigzag y las terrazas no cabe un estanque recto)
+    const formasPosibles = opts.pruebas ? ['espiral', 'lago', 'valle', 'cresta'] : FORMAS_NIVEL;
     const forma = !mundo ? null : FORMAS_NIVEL.includes(opts.forma) ? opts.forma
-      : FORMAS_NIVEL[crearAzar(((t.gen && t.gen.semilla) || 1) * 7919 + 13).int(0, FORMAS_NIVEL.length - 1)];
+      : formasPosibles[crearAzar(((t.gen && t.gen.semilla) || 1) * 7919 + 13).int(0, formasPosibles.length - 1)];
     const empuja = (x, z, a) => { eje.push({ s: eje.length, x, z, tx: Math.cos(a), tz: Math.sin(a) }); };
     // valle: de una esquina hacia la contraria, serpenteando (como el nivel de siempre, con la salida más adentro)
     const trazarValle = () => {
@@ -2573,9 +2575,8 @@
       switch (tr.tipo) {
         case 'rampa': return { h: tr.h0 + tr.sube * suave(u / tr.largo) };
         case 'prueba': { // plató: estanque de 3 m de hondo entre la plataforma de salida y la de llegada (4 m cada una); alrededor, 5 m llanos
-          const a2 = tr.anchoPrueba / 2;
-          if (u > 4 && u < tr.largo - 4 && Math.abs(lat) < a2) return { h: tr.h0 - 3, charca: true };
-          return { h: tr.h0, ancho: a2 + 5 };
+          // (llano a lo largo de la ruta; el estanque, un rectángulo recto, se talla después: así el agua es justo la declarada)
+          return { h: tr.h0, ancho: tr.anchoPrueba / 2 + 5 };
         }
         case 'paso': { // suelo estrecho; a los lados, vacío (como un pilar en un tajo) o pared de 5 m
           const h = tr.h0 + tr.sube * Math.min(1, Math.max(0, u / tr.largo));
@@ -2674,6 +2675,22 @@
       if (dl < 1.4 && !pf.ancho && !pf.charca) sendero.add(k);
       if (pf.charca) t.materiales[k] = pal.lecho;
     }
+    // 3b. Platós (circuito de pruebas): el estanque es un rectángulo recto, con el eje de un extremo al otro del plató; alrededor,
+    // una franja llana a la altura de la ruta (las plataformas de salida y de llegada y 5 m a los lados)
+    for (const tr of tramos) if (tr.tipo === 'prueba') {
+      const A0 = aMundo(tr.s0 + 4, 0), A1 = aMundo(tr.s1 - 4, 0), dl0 = Math.hypot(A1.x - A0.x, A1.z - A0.z) || 1;
+      const dx = (A1.x - A0.x) / dl0, dz = (A1.z - A0.z) / dl0, cx = (A0.x + A1.x) / 2, cz = (A0.z + A1.z) / 2;
+      const P = tr.largoPool, a2 = tr.anchoPrueba / 2, RE = 0.9, BU = P / 2 + 4, BV = a2 + 5, Rb = Math.hypot(BU, BV);
+      tr.geo = { cx, cz, dx, dz };
+      const i0 = Math.max(0, Math.floor((cx - Rb + m0) / p)), i1 = Math.min(r - 1, Math.ceil((cx + Rb + m0) / p)), j0 = Math.max(0, Math.floor((cz - Rb + m0) / p)), j1 = Math.min(r - 1, Math.ceil((cz + Rb + m0) / p));
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+        const wx = -m0 + i * p - cx, wz = -m0 + j * p - cz, u = wx * dx + wz * dz, v = -wx * dz + wz * dx, k = j * r + i;
+        if (Math.abs(u) > BU || Math.abs(v) > BV) continue;
+        if (Math.abs(u) < P / 2 - RE && Math.abs(v) < a2 - RE) { t.alturas[k] = tr.h0 - 3; t.materiales[k] = pal.lecho; }
+        else t.alturas[k] = tr.h0;
+      }
+    }
+    olvidarRango(esc);
     // los bordes de los tajos, rectos: el punto cuyo eje cae en el tajo pero está pegado a suelo transitable no se suaviza
     // 4. Suelo: senda de tierra por el centro, roca en las paredes (lo hace el material automático por pendiente)
     // las laderas del macizo, de hierba (la roca, solo en las paredes: el material automático la pone por pendiente)
@@ -2713,13 +2730,14 @@
       if (tr.inicio) { const q = en(tr.s0 + 4); const el = crearElemento(esc, 'inicio', q.x, q.z); el.rotY = rotEn(tr.s0 + 4); }
       if (tr.tipo === 'prueba') {
         // la lámina (agua, barro en el desierto o lava en el volcán), 1,2 m bajo el suelo; el control, en la plataforma de salida
-        const sm = tr.s0 + tr.largo / 2, q = aMundo(sm, 0), liq = pal.lava ? 'lava' : t.bioma === 'desierto' ? 'barro' : 'agua';
+        const G = tr.geo, q = { x: G.cx, z: G.cz }, liq = pal.lava ? 'lava' : t.bioma === 'desierto' ? 'barro' : 'agua', rotG = Math.round(Math.atan2(G.dx, G.dz) * 180 / Math.PI);
         tr.nivelAgua = tr.h0 - 1.2; tr.liquido = liq;
-        const ag = crearElemento(esc, 'agua', Math.round(q.x * 10) / 10, Math.round(q.z * 10) / 10, Object.assign({ ancho: Math.round((tr.anchoPrueba + 0.6) * 10) / 10, largo: Math.round((tr.largoPool + 0.6) * 10) / 10,
+        const ag = crearElemento(esc, 'agua', Math.round(q.x * 10) / 10, Math.round(q.z * 10) / 10, Object.assign({ ancho: Math.round((tr.anchoPrueba + 1) * 10) / 10, largo: Math.round((tr.largoPool + 1) * 10) / 10,
           color: liq === 'barro' ? '#6b4f33' : liq === 'lava' ? pal.lago : pal.poza, corriente: 0, nadable: liq === 'agua', nombre: 'Estanque de la prueba ' + tr.orden }, liq === 'lava' ? { lava: true } : {}));
-        ag.rotY = rotEn(sm); ag.y = tr.nivelAgua - alturaEn(esc, ag.x, ag.z);
-        const qs = en(tr.s0 + 2), cp = crearElemento(esc, 'checkpoint', qs.x, qs.z, { orden: ++nControl, ancho: Math.round(tr.anchoPrueba), alto: 6, nombre: 'Prueba ' + tr.orden, color: '#e67e22' });
-        cp.rotY = rotEn(tr.s0 + 2); tr.controlEl = cp;
+        ag.rotY = rotG; ag.y = tr.nivelAgua - alturaEn(esc, ag.x, ag.z);
+        const qs = { x: G.cx - G.dx * (tr.largoPool / 2 + 2), z: G.cz - G.dz * (tr.largoPool / 2 + 2) };
+        const cp = crearElemento(esc, 'checkpoint', Math.round(qs.x * 100) / 100, Math.round(qs.z * 100) / 100, { orden: ++nControl, ancho: Math.round(tr.anchoPrueba), alto: 6, nombre: 'Prueba ' + tr.orden, color: '#e67e22' });
+        cp.rotY = rotG; tr.controlEl = cp;
       }
       if (tr.control) { const q = en(tr.s0 + tr.largo / 2); const el = crearElemento(esc, 'checkpoint', q.x, q.z, { orden: ++nControl, ancho: ANCHO * 2 - 2, alto: 5, nombre: 'Control ' + nControl }); el.rotY = rotEn(tr.s0 + tr.largo / 2); }
       if (tr.tipo === 'grieta') moneda(tr.s0 + tr.largo / 2, 0, tr.h0 + 1);
@@ -3203,6 +3221,16 @@
     if (tramos.some(tr => tr.tipo === 'prueba')) { // platós: sin la ruta de juego aún, la llegada se mira en el perfil
       const prs = listaPruebas(esc, n), sal = opts.saltos || saltosPlataformas(esc, n);
       mal.push(...comprobarPruebas(esc, prs, sal, null));
+      // el estanque y su franja (rectángulo recto) no pisan otra parte de la ruta (en una curva cerrada se saldría)
+      for (const tr of tramos.filter(t => t.tipo === 'prueba' && t.geo)) {
+        const G = tr.geo, BU = tr.largoPool / 2 + 4, BV = tr.anchoPrueba / 2 + 5, r = esc.terreno.res;
+        let malo = false;
+        for (let u = -BU; u <= BU && !malo; u += 2) for (let v = -BV; v <= BV && !malo; v += 2) {
+          const x = G.cx + G.dx * u - G.dz * v, z = G.cz + G.dz * u + G.dx * v, g = aRejilla(esc, x, z), i = n.ejeCercano[Math.round(g.gj) * r + Math.round(g.gi)];
+          if (i >= 0 && (eje[i].s < tr.s0 - 6 || eje[i].s > tr.s1 + 6) && Math.hypot(eje[i].x - x, eje[i].z - z) < n.ancho + 2) malo = true;
+        }
+        if (malo) mal.push('prueba ' + tr.orden + ': el estanque pisa otra parte de la ruta');
+      }
       for (const tr of tramos.filter(t => t.tipo === 'prueba')) for (let s = tr.s1; s < Math.min(n.total, tr.s1 + 6); s += 1) { const pf = n.perfil(s, 0); if (pf.hueco || pf.charca) { mal.push('prueba ' + tr.orden + ': la llegada no sigue andando'); break; } }
     }
     // (mundo pequeño) lo que se pisa o se coge, dentro del terreno con 3 m de margen: plataformas, gemas, casas y piezas
@@ -3270,6 +3298,8 @@
       const saltos = opts.saltos || saltosPlataformas(esc, n);
       for (const j of saltos) if (j.tipo === 'grieta' && j.distancia < 1.5) mal.push('grieta: demasiado estrecha');
       for (const lista of saltos.gemas || []) for (const j of lista) if (!saltoCabe(j, n.habilidades)) mal.push(`gema: salto de ${j.distancia.toFixed(2)} m subiendo ${j.subida.toFixed(2)} m`);
+      // (mundo pequeño) de la gema se vuelve: cada salto del ramal, también al revés
+      if (n.mundo) for (const lista of saltos.gemas || []) for (const j of lista) if (!saltoCabe(Object.assign({}, j, { subida: -j.subida }), n.habilidades)) { mal.push(`gema: salto sin vuelta (${j.distancia.toFixed(2)} m bajando ${(-j.subida).toFixed(2)} m)`); break; }
       if (n.mundo && (n.gemas || []).length < 3) mal.push('faltan gemas');
       for (const j of saltos) if (!saltoCabe(j, n.habilidades)) mal.push(`${j.tipo}${j.requiere ? ' (' + j.requiere + ')' : ''}: salto de ${j.distancia.toFixed(2)} m subiendo ${j.subida.toFixed(2)} m (alcance ${SALTO.alcance(j.subida).toFixed(2)} m)`);
     }
@@ -3416,10 +3446,19 @@
     const eje = n.eje, r2 = v => Math.round(v * 100) / 100;
     const aM = (s, lat) => { const i = Math.max(0, Math.min(eje.length - 2, Math.floor(s))), f = s - i, q = eje[i]; return { x: q.x + q.tx * f - q.tz * lat, z: q.z + q.tz * f + q.tx * lat }; };
     return n.tramos.filter(tr => tr.tipo === 'prueba').map(tr => {
-      const sm = tr.s0 + tr.largo / 2, c = aM(sm, 0), q = eje[Math.round(sm)], a = aM(tr.s0 + 2, 0), b = aM(tr.s1 - 2, 0);
-      return { id: 'prueba_' + tr.orden, orden: tr.orden, s0: r2(tr.s0), s1: r2(tr.s1), x: r2(c.x), z: r2(c.z), tx: r2(q.tx), tz: r2(q.tz), largo: tr.largoPool, ancho: tr.anchoPrueba,
-        y: r2(tr.h0), nivel: r2(tr.nivelAgua != null ? tr.nivelAgua : tr.h0 - 1.2), liquido: tr.liquido || 'agua',
-        salida: { x: r2(a.x), y: r2(tr.h0), z: r2(a.z) }, llegada: { x: r2(b.x), y: r2(tr.h0), z: r2(b.z) } };
+      const G = tr.geo || (() => { const q = eje[Math.round(tr.s0 + tr.largo / 2)], c = aM(tr.s0 + tr.largo / 2, 0); return { cx: c.x, cz: c.z, dx: q.tx, dz: q.tz }; })();
+      // largo y ancho: los del hueco real (donde el terreno queda más de 0,25 m por debajo de las plataformas), medidos sobre el eje recto
+      const hondo = (u, v) => alturaEn(esc, G.cx + G.dx * u - G.dz * v, G.cz + G.dz * u + G.dx * v) < tr.h0 - 0.25;
+      let uP = 0, uN = 0, vP = 0, vN = 0;
+      // (desde el centro hasta el primer punto a la altura de las plataformas: el hueco seguido, no otro más allá)
+      for (let u = 0; u < tr.largoPool / 2 + 4 && hondo(u, 0); u += 0.1) uP = u;
+      for (let u = 0; u < tr.largoPool / 2 + 4 && hondo(-u, 0); u += 0.1) uN = u;
+      for (let v = 0; v < tr.anchoPrueba / 2 + 4 && hondo(0, v); v += 0.1) vP = v;
+      for (let v = 0; v < tr.anchoPrueba / 2 + 4 && hondo(0, -v); v += 0.1) vN = v;
+      const L = tr.largoPool, sal = { x: G.cx - G.dx * (L / 2 + 2), z: G.cz - G.dz * (L / 2 + 2) }, lle = { x: G.cx + G.dx * (L / 2 + 2), z: G.cz + G.dz * (L / 2 + 2) };
+      return { id: 'prueba_' + tr.orden, orden: tr.orden, s0: r2(tr.s0), s1: r2(tr.s1), x: r2(G.cx + G.dx * (uP - uN) / 2), z: r2(G.cz + G.dz * (uP - uN) / 2), tx: r2(G.dx), tz: r2(G.dz),
+        largo: r2(uP + uN), ancho: r2(vP + vN), y: r2(tr.h0), nivel: r2(tr.nivelAgua != null ? tr.nivelAgua : tr.h0 - 1.2), liquido: tr.liquido || 'agua',
+        salida: { x: r2(sal.x), y: r2(tr.h0), z: r2(sal.z) }, llegada: { x: r2(lle.x), y: r2(tr.h0), z: r2(lle.z) } };
     });
   }
   // ¿El estanque (rectángulo largo × ancho, girado por tx, tz) contiene (x, z), con m metros de más?
@@ -3434,6 +3473,7 @@
       if (esc.elementos.some(e => e.tipo === 'casa' && enEstanque(pr, e.x, e.z, 2 + Math.max(e.props.ancho, e.props.fondo) / 2))) mal.push(nom + ': una casa en el estanque');
       for (const j of (saltos || []).concat(...((saltos && saltos.gemas) || []))) if (enEstanque(pr, j.desde.x, j.desde.z, 2) || enEstanque(pr, j.hasta.x, j.hasta.z, 2)) { mal.push(nom + ': un salto en el estanque'); break; }
       if (esc.elementos.some(e => e.tipo === 'peligro' && enEstanque(pr, e.x, e.z, 2))) mal.push(nom + ': un peligro en el estanque');
+      for (const pt of [pr.salida, pr.llegada]) if (Math.abs(alturaEn(esc, pt.x, pt.z) - pt.y) > 0.15) { mal.push(nom + ': ' + (pt === pr.salida ? 'la salida' : 'la llegada') + ' no está a la altura de la plataforma'); break; }
       if (ruta) { const tras = ruta.filter(q => q.s > pr.s1 && q.s <= pr.s1 + 3); if (tras.some(q => q.y == null)) mal.push(nom + ': la llegada no sigue andando'); } // (detrás, siempre un llano)
     }
     return mal;

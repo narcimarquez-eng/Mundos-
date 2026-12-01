@@ -296,11 +296,14 @@ comprobado: la ruta, los saltos y el decorado son los mismos con peligros que si
 
 **Circuito de pruebas** (mundo pequeño, opción `pruebas` de `Escenario.crear`: `true` = 6–10 según la dificultad,
 `round(6 + 4 · dificultad)`; o un número, 1–12). El recorrido pasa a ser una cadena de **platós** unidos por tramos cortos
-(10–40 m: llano, rampa, escalones, grieta o abismo pequeño, empezando siempre andando); la salida por los tejados, la forma
-del nivel, el gran final y la cumbre, como siempre. Cada plató es un tramo `{ tipo: 'prueba', s0, s1, prueba: id }` de
-`largo + 8` m: plataforma de salida (4 m), estanque rectangular en el eje de la ruta (`largo` 24–40 m a lo largo, `ancho`
-12–16 m) con el fondo 3 m bajo la ruta y el líquido 1,2 m bajo ella, y plataforma de llegada (4 m); alrededor del estanque,
-5 m llanos a la altura de la ruta (para la feria; los bordes los suaviza la rejilla del terreno, ~1,5 m). En la ruta, `y` es
+(10–40 m: llano, rampa, escalones, grieta o abismo pequeño, empezando siempre andando); la salida por los tejados, el gran
+final y la cumbre, como siempre. La forma del nivel (por semilla) es una de las de curvas suaves: `espiral`, `lago`, `valle`
+o `cresta` (en los giros cerrados del zigzag y las terrazas no cabe un estanque recto; con `forma` se puede pedir otra). Cada plató es un tramo `{ tipo: 'prueba', s0, s1, prueba: id }` de
+`largo + 8` m: plataforma de salida (4 m), estanque y plataforma de llegada (4 m). El estanque es un rectángulo **recto**
+(aunque la ruta curve), con su eje (`tx, tz`) de un extremo al otro del plató, el fondo 3 m bajo la ruta y el líquido 1,2 m
+bajo ella; alrededor, una franja llana a la altura de la ruta (las plataformas y 5 m a los lados, para la feria). `largo` y
+`ancho` son los del **hueco real** (donde el terreno queda más de 0,25 m bajo las plataformas, medido sobre el eje recto desde
+el centro): ~23–40 m y ~11–16 m. `salida` y `llegada` están sobre ese eje, a 2 m del borde del agua y a la altura `y`. En la ruta, `y` es
 `null` sobre el estanque; no hay salto en `saltos` para cruzarlo. Un punto de control (naranja, «Prueba n») en cada salida.
 Feria (elementos `adorno`, solo se ven): una `grada` con público a un lado, `banderines` por los dos lados largos, cuatro
 `foco` en las esquinas y el `arco` de llegada con el número. Nada del decorado dentro del estanque. Con pruebas, los
@@ -310,7 +313,9 @@ peligros son la mitad, solo patrullas en los tramos de entre platós (sin pasos 
 avance), largo, ancho (del estanque), y (altura de las plataformas de salida y llegada), nivel (altura del líquido), liquido:
 'agua'|'barro'|'lava' (barro en el desierto, lava en el volcán), salida: {x,y,z}, llegada: {x,y,z} }` (salida y llegada, en el
 centro de cada plataforma). `Escenario.comprobarPruebas(esc, pruebas, saltos, ruta)`: estanques dentro del terreno (a ≥ 8 m del
-borde), sin casas, saltos ni peligros dentro (con 2 m de margen) y suelo en los 3 m que siguen a cada llegada.
+borde), sin casas, saltos ni peligros dentro (con 2 m de margen), salida y llegada a la altura de las plataformas y suelo en los
+3 m que siguen a cada llegada. La comprobación del nivel, además, rehace el nivel si el rectángulo del estanque (y su franja)
+pisa otra parte de la ruta, o si algún salto de un ramal de gema no tiene vuelta.
 
 Plantilla **`mundo-plataformas`** («Mundo de plataformas»): la de plataformas con `mundo: true` (mismo nivel para la misma semilla y opciones).
 
