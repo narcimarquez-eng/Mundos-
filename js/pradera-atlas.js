@@ -1210,7 +1210,6 @@
       fadeUniforms: { uFadeInStart, uFadeInEnd, uFadeStart, uFadeEnd }
     });
     mat.customProgramCacheKey = () => 'pradera-atlas-v3-' + meta.id + (esLejana ? '-far' : '-near') + (opts.sombra === 'pie' ? '-pie' : '');
-    // (el mismo vértice para la pasada de sombras: la mata proyecta su sombra doblada por el viento)
     const verticePradera = shader => {
       shader.uniforms.uTime = terrainU.uTime || { value: 0 };
       shader.uniforms.uHeroXZ = terrainU.uHeroXZ || { value: new THREE.Vector2(0, 0) };
@@ -1277,8 +1276,9 @@
           '}'
         ].filter(Boolean).join('\n'));
     };
-    // Sombra de la hierba (opts.sombra): 'reales' = la mata cercana proyecta su sombra (recortada por la textura); 'pie' = la
-    // base de cada mata, más oscura (como la sombra que se hace a sí misma al pie)
+    // Sombra de la hierba (opts.sombra === 'pie'): la base de cada mata, más oscura (como la sombra que se hace a sí misma al
+    // pie). Sombras proyectadas de verdad no: con el desplazamiento de las sombras del sol (0,45 m) no se ven y, de cerca, la
+    // propia mata las tapa
     const sombraPie = opts.sombra === 'pie';
     mat.onBeforeCompile = shader => {
       verticePradera(shader);
@@ -1317,13 +1317,7 @@
     mesh.frustumCulled = false;
     mesh.receiveShadow = !esLejana;
     mesh.castShadow = false;
-    if (opts.sombra === 'reales' && !esLejana) {
-      const dm = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: tex, alphaTest, side: THREE.DoubleSide });
-      dm.onBeforeCompile = verticePradera;
-      dm.customProgramCacheKey = () => 'pradera-atlas-sombra-' + meta.id;
-      mesh.customDepthMaterial = dm;
-      mesh.castShadow = true;
-    }
+
     mesh.userData = Object.assign(mesh.userData || {}, {
       sinSombra: true,
       atlasTipo: meta.id,
