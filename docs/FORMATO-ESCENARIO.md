@@ -96,6 +96,7 @@ Los puntos son de control: la línea real es una curva Catmull-Rom que pasa por 
 | `gema` | punto | `orden, color, tam`. Coleccionable de los desvíos del mundo pequeño (a `y` m sobre el suelo, como la moneda). |
 | `peligro` | punto | Peligro o enemigo del mundo pequeño: `clase` (`rodante`, `pinchos`, `patrulla`, `pendulo`, `llamarada`), `aspecto` (según el bioma) y los datos de su clase; ver «Peligros y enemigos». Solo se dibuja: el juego hace el choque con `Escenario.estadoPeligro`. |
 | `adorno` | punto | Decoración que solo se ve (sin sólido ni colisión): `tipo` (`valla`, `murete`, `ruina`, `carro`, `pozo`, `farol`, `tendedero`, `banderines`, `seta`, `tronco`, `hito`, `cantos`, `huesos`, `fumarola`, `cactus`), `largo` (m, para vallas, muretes, ruinas, cuerdas y troncos), `detalle` (1 siempre; 2 no se dibuja en calidad baja) y `semilla`. La plantilla de plataformas en el mundo pequeño los pone fuera de la parte pisable. |
+| `tunel`, `desfiladero` | punto | Túnel o desfiladero del mundo pequeño (opción `cuevas`): `segmentos` (ver «Cuevas y desfiladeros»), y en el túnel `luces` (antorchas) y `oscuro`. Sus paredes y su techo son sólidos (`esc.juego.solidos`). |
 | `inicio` | punto | `color`. Salida del jugador, mirando a `rotY`. |
 | `meta` | punto | `ancho, alto`. Arco de meta. |
 | `checkpoint` | punto | `orden, ancho, alto, color` |
@@ -316,6 +317,32 @@ centro de cada plataforma). `Escenario.comprobarPruebas(esc, pruebas, saltos, ru
 borde), sin casas, saltos ni peligros dentro (con 2 m de margen), salida y llegada a la altura de las plataformas y suelo en los
 3 m que siguen a cada llegada. La comprobación del nivel, además, rehace el nivel si el rectángulo del estanque (y su franja)
 pisa otra parte de la ruta, o si algún salto de un ramal de gema no tiene vuelta.
+
+**Cuevas y desfiladeros** (mundo pequeño, opción `cuevas` de `Escenario.crear`: `true` = 1–3 túneles y 1–2 desfiladeros
+según la dificultad, `1 + round(2 · d)` y `1 + round(d)`; o un número n: n túneles y n/2 desfiladeros; no se combina con
+`pruebas`). Para que la ruta quepa, cada túnel o desfiladero quita uno de los bloques normales y, si la ruta pasa de 750 m, la
+forma por semilla no es `valle` ni `cresta`.
+- **Túnel** (tramo `{ tipo: 'tunel', id, ancho, anchoMin, partes }`, 20–55 m): la ruta llega a una montaña (paredes de terreno
+  10–15 m sobre el suelo, sin rodeo posible) y la cruza por una cueva de 3,4–4,6 m de ancho libre y 3,2–3,9 m de techo, en
+  zigzag suave. Dentro, por `partes` (`{ tipo, s0, s1, ancho, techo, paso }`): `normal`; `estrecho` (4–7 m de 1,25–1,5 m de
+  ancho: cabe uno); `sala` + `foso` + `sala` (un foso de 1,8–3,1 m que se salta, con el techo a 6,5 m; en `saltos`, tipo
+  `foso`) y `peldano` (sube 0,8–1 m en 4 m; en `saltos`, tipo `escalon` con `techo`). Suelo de grava.
+- **Desfiladero** (tramo `{ tipo: 'desfiladero', id, ancho, anchoMin, partes }`, 24–45 m): garganta abierta de 2,6–3,8 m entre
+  paredes de 8–12 m (+ hasta 8 m de cima irregular), con 1–2 partes `paso` de 4,5–7 m donde solo cabe uno: `paso: 'rocas'`
+  (hueco de 1,3–1,8 m entre dos peñascos), `'grieta'` (las paredes se juntan: 1,2–1,5 m) o `'cornisa'` (repisa de 1,6–2 m
+  pegada a una pared, con el vacío al otro lado).
+
+El terreno se talla algo más ancho que el hueco libre (1,6 m más por lado: la rejilla suaviza los bordes); las paredes
+exactas y el techo son **sólidos** en `solidos` (`forma: 'caja'`; ids `<id>:<segmento>:<pared>` y `<id>:<segmento>:t` para el
+techo, que va de la cara de abajo del techo a la cima de la montaña). En la ruta, `y` es la del suelo del hueco y `null` sobre
+el foso.
+
+**`tuneles`** y **`desfiladeros`** (en `esc.juego`, en orden de ruta): `{ id, s0, s1, cima (lo alto de la montaña),
+tramos: [{ x, z (centro del hueco), rot (grados, como rotY: +Z local a lo largo de la ruta), largo, ancho (libre), suelo,
+techo (cara de abajo del techo; solo en túneles), parte, paso, foso }] }` y, en los túneles, `luces: [{ x, y, z }]`
+(antorchas en las paredes, cada ~10 m) y `oscuro` (los de más de 30 m). Los segmentos miden ≤ 2 m y empiezan y acaban en los
+bordes de cada parte. Como las paredes y el techo ya están en `solidos`, `tramos` es para saber dónde se está (no hace falta
+construir otro sólido).
 
 Plantilla **`mundo-plataformas`** («Mundo de plataformas»): la de plataformas con `mundo: true` (mismo nivel para la misma semilla y opciones).
 

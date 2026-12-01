@@ -817,6 +817,37 @@ registrarDibujo('andamio', (el) => {
   return g;
 });
 registrarDibujo('solar', () => new THREE.Group());
+// Túnel y desfiladero (mundo pequeño): por segmento, las paredes (cajas de roca pegadas al hueco libre) y, en el túnel, el
+// techo (de la cara de abajo a la cima de la montaña); en los pasos «rocas», las paredes son dos peñascos. Todo en
+// coordenadas del mundo (el elemento no gira). En el túnel, antorchas en las paredes (props.luces)
+function dibujarGarganta(el, ctx) {
+  const g = new THREE.Group(), p = el.props, esc = ctx.esc, piedra = E.piedraPared(esc, el.x, el.z) || 'granito', mr = materialRoca(piedra, 3.2);
+  // (el material de roca usa colores de vértice: blancos en las cajas)
+  const geoCaja = (w, h, l) => { const geo = new THREE.BoxGeometry(w, h, l); geo.setAttribute('color', new THREE.Float32BufferAttribute(new Array(geo.attributes.position.count * 3).fill(1), 3)); return geo; };
+  const caja = (x, y0, y1, z, w, l, rot, m) => { const b = malla(geoCaja(w, y1 - y0, l), m); b.position.set(x - el.x, (y0 + y1) / 2 - ctx.baseY, z - el.z); b.rotation.y = rot * DEG; b.castShadow = b.receiveShadow = true; g.add(b); return b; };
+  p.segmentos.forEach((sg, k) => {
+    for (const w of sg.paredes) {
+      if (sg.paso === 'rocas') { // peñasco: la caja del sólido, con forma de roca (algo más bajo que la pared de terreno)
+        const geo = geoRocaForma('bloque', k % 2); if (!geo.boundingBox) geo.computeBoundingBox();
+        const bb = geo.boundingBox, alto = Math.min(w.arriba - w.abajo, 5.5);
+        const m = malla(geo, mr); m.scale.set(w.grosor / (bb.max.x - bb.min.x) * 1.05, alto / Math.max(0.3, bb.max.y), sg.largo / (bb.max.z - bb.min.z) * 1.1);
+        m.position.set(w.x - el.x, w.abajo - ctx.baseY, w.z - el.z); m.rotation.y = sg.rot * DEG; m.castShadow = m.receiveShadow = true; g.add(m);
+      } else caja(w.x, w.abajo, w.arriba, w.z, w.grosor, sg.largo, sg.rot, mr);
+    }
+    if (sg.techo != null) caja(sg.x, sg.techo, sg.cima, sg.z, sg.anchoTecho, sg.largo, sg.rot, mr);
+  });
+  if (p.luces && p.luces.length) {
+    const palo = mat('#4a3626'), llama = new THREE.MeshBasicMaterial({ color: '#ffb347' });
+    for (const q of p.luces) {
+      const a = malla(new THREE.CylinderGeometry(0.05, 0.04, 0.5, 6), palo); a.position.set(q.x - el.x, q.y - ctx.baseY, q.z - el.z); g.add(a);
+      const f = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), llama); f.scale.y = 1.6; f.position.set(q.x - el.x, q.y + 0.35 - ctx.baseY, q.z - el.z); g.add(f);
+    }
+  }
+  g.userData.sinEscala = true;
+  return g;
+}
+registrarDibujo('tunel', dibujarGarganta);
+registrarDibujo('desfiladero', dibujarGarganta);
 // Entrada apilada (cajas, barriles, pacas, carro con toldo, porche, pozo, muro de huerto, balcón): cada pieza ocupa su caja
 // (ancho × fondo, del suelo a su alto) y lo de arriba está justo a esa altura, que es por donde se pisa
 const MAT_AP = {};

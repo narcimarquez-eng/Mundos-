@@ -491,3 +491,48 @@ test('mundo pequeño con circuito de pruebas: platós en la ruta, con su estanqu
   // sin pruebas, no hay platós
   assert.ok(!E.crear({ plantilla: 'plataformas', semilla: 4242, mundo: true, dificultad: 0.5, id: 'p' }).juego.pruebas);
 });
+
+test('mundo pequeño con cuevas: montañas con túnel y desfiladeros con pasos estrechos', () => {
+  const partes = new Set(), pasos = new Set();
+  for (const [bioma, d, semilla] of [['templado', 0.3, 4242], ['nevado', 0.9, 77], ['volcanico', 0.6, 1000]]) {
+    const esc = E.crear({ plantilla: 'plataformas', semilla, bioma, dificultad: d, mundo: true, cuevas: true, id: 'c' }), j = esc.juego, msg = bioma + ' ' + d;
+    assert.ok(j.jugable, msg + ': ' + j.problemas.slice(0, 2).join(' | '));
+    assert.strictEqual(j.tuneles.length, 1 + Math.round(2 * d), msg);
+    assert.strictEqual(j.desfiladeros.length, 1 + Math.round(d), msg);
+    for (const T of j.tuneles.concat(j.desfiladeros)) {
+      const tunel = j.tuneles.includes(T), tr = j.tramos.find(t => t.id === T.id);
+      assert.ok(tr && tr.tipo === (tunel ? 'tunel' : 'desfiladero') && tr.s0 === T.s0 && tr.s1 === T.s1, msg + ': el tramo de ' + T.id);
+      const el = esc.elementos.find(e => e.id === T.id);
+      T.tramos.forEach((sg, k) => {
+        partes.add(sg.parte); if (sg.paso) pasos.add(sg.paso);
+        assert.ok(sg.ancho >= 1.2 - 1e-9 && sg.ancho <= (tunel ? 4.6 : 3.8) + 1e-9, msg + ': ancho ' + sg.ancho);
+        if (sg.parte === 'estrecho') assert.ok(sg.ancho <= 1.5 + 1e-9);
+        if (sg.parte === 'paso') assert.ok(sg.ancho <= 2 + 1e-9);
+        if (tunel) assert.ok(sg.techo - sg.suelo >= 3.2 - 1e-9 && sg.techo - sg.suelo <= 6.5 + 1e-9 && sg.techo < T.cima, msg + ': techo');
+        else assert.ok(!('techo' in sg));
+        // el suelo del hueco, a la altura del segmento (menos en el foso: hondo)
+        const h = E.alturaEn(esc, sg.x, sg.z);
+        if (sg.foso) assert.ok(h < sg.suelo - 4, msg + ': foso poco hondo');
+        else if (sg.parte !== 'foso') assert.ok(Math.abs(h - sg.suelo) < 0.5, msg + ': el suelo del hueco (' + (h - sg.suelo).toFixed(2) + ')'); // (los bordes del foso, de 1 m, ya bajan)
+        // paredes exactas: pegadas al ancho libre; en el túnel, del techo a la cima
+        const p = el.props.segmentos[k];
+        assert.ok(p.paredes.length === (sg.paso === 'cornisa' ? 1 : 2));
+        for (const w of p.paredes) assert.ok(Math.abs(Math.hypot(w.x - sg.x, w.z - sg.z) - (sg.ancho / 2 + w.grosor / 2)) < 0.02, msg + ': pared despegada');
+        for (const id of p.paredes.map((w, i) => T.id + ':' + k + ':' + i).concat(tunel ? [T.id + ':' + k + ':t'] : [])) assert.ok(j.solidos.some(o => o.id === id), msg + ': falta el sólido ' + id);
+      });
+      // la ruta: con suelo por el hueco y sin él sobre el foso
+      for (const q of j.ruta.filter(q => q.s > T.s0 + 1 && q.s < T.s1 - 1)) {
+        const sg = T.tramos.reduce((a, b) => Math.hypot(b.x - q.x, b.z - q.z) < Math.hypot(a.x - q.x, a.z - q.z) ? b : a);
+        if (sg.parte === 'foso') continue;
+        assert.ok(q.y != null, msg + ': ruta sin suelo en s = ' + q.s);
+      }
+    }
+    for (const sal of j.saltos.filter(x => x.tipo === 'foso')) assert.ok(E.saltoCabe(sal, j.habilidades) && sal.distancia > 1.2, msg + ': foso de ' + sal.distancia);
+    if (d > 0.5) assert.ok(j.tuneles.some(T => T.luces.length) && j.tuneles.some(T => T.oscuro !== undefined));
+  }
+  assert.ok(['estrecho', 'foso', 'peldano'].some(p => partes.has(p)), 'túneles sin nada dentro');
+  assert.ok(pasos.size >= 2, 'pasos del desfiladero: ' + [...pasos]);
+  // sin cuevas, ni túneles ni desfiladeros
+  const j0 = E.crear({ plantilla: 'plataformas', semilla: 4242, mundo: true, dificultad: 0.5, id: 'c' }).juego;
+  assert.ok(!j0.tuneles && !j0.desfiladeros && !j0.tramos.some(t => t.tipo === 'tunel'));
+});
