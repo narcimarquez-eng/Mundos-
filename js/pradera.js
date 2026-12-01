@@ -46,8 +46,10 @@ export class Pradera {
     const capLejos = Math.ceil(Math.PI * (r.lejos + TESELA * 1.5) ** 2 / (r.pasoLejos * r.pasoLejos));
     this.capas = {};
     for (const tipo of TIPOS) {
-      const cerca = L.crearCapaPradera(THREE, tipo, capCerca, this.u, rend, { fadeStart: r.cerca - 9, fadeEnd: r.cerca });
-      const lejos = L.crearCapaPradera(THREE, tipo, capLejos, this.u, rend, { esLejana: true, texCompartida: cerca.userData.atlasTex, fadeInStart: r.cerca - 9, fadeInEnd: r.cerca - 1, fadeStart: r.lejos - 30, fadeEnd: r.lejos });
+      // sombra de la hierba: opts.sombraHierba ('reales' | 'pie' | null; de momento, también ?sombraHierba= en la URL)
+      const sombra = this.o.sombraHierba !== undefined ? this.o.sombraHierba : (typeof location !== 'undefined' && new URLSearchParams(location.search).get('sombraHierba')) || null;
+      const cerca = L.crearCapaPradera(THREE, tipo, capCerca, this.u, rend, { fadeStart: r.cerca - 9, fadeEnd: r.cerca, sombra });
+      const lejos = L.crearCapaPradera(THREE, tipo, capLejos, this.u, rend, { esLejana: true, texCompartida: cerca.userData.atlasTex, fadeInStart: r.cerca - 9, fadeInEnd: r.cerca - 1, fadeStart: r.lejos - 30, fadeEnd: r.lejos, sombra: sombra === 'pie' ? 'pie' : null });
       for (const m of [cerca, lejos]) { m.visible = true; m.instanceColor.setUsage(THREE.DynamicDrawUsage); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.grupo.add(m); }
       this.capas[tipo] = { cerca, lejos };
     }

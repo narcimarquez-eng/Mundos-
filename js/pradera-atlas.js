@@ -1209,8 +1209,9 @@
     mat.userData = Object.assign(mat.userData || {}, {
       fadeUniforms: { uFadeInStart, uFadeInEnd, uFadeStart, uFadeEnd }
     });
-    mat.customProgramCacheKey = () => 'pradera-atlas-v3-' + meta.id + (esLejana ? '-far' : '-near');
-    mat.onBeforeCompile = shader => {
+    mat.customProgramCacheKey = () => 'pradera-atlas-v3-' + meta.id + (esLejana ? '-far' : '-near') + (opts.sombra === 'pie' ? '-pie' : '');
+    // (el mismo vértice para la pasada de sombras: la mata proyecta su sombra doblada por el viento)
+    const verticePradera = shader => {
       shader.uniforms.uTime = terrainU.uTime || { value: 0 };
       shader.uniforms.uHeroXZ = terrainU.uHeroXZ || { value: new THREE.Vector2(0, 0) };
       shader.uniforms.uSwayAmp = { value: swayUniform };
@@ -1275,16 +1276,26 @@
           '\ttransformed.z += (c0.x * worldShift.y - c0.y * worldShift.x) / detXZ;',
           '}'
         ].filter(Boolean).join('\n'));
-
+    };
+    // Sombra de la hierba (opts.sombra): 'reales' = la mata cercana proyecta su sombra (recortada por la textura); 'pie' = la
+    // base de cada mata, más oscura (como la sombra que se hace a sí misma al pie)
+    const sombraPie = opts.sombra === 'pie';
+    mat.onBeforeCompile = shader => {
+      verticePradera(shader);
+      if (sombraPie) shader.vertexShader = shader.vertexShader
+        .replace('varying float vNubeSombra;', 'varying float vNubeSombra;\nvarying float vPie;')
+        .replace('float bend = hFlex * hFlex * edgeF;', 'float bend = hFlex * hFlex * edgeF;\nvPie = hFlex;');
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', [
           '#include <common>',
+          sombraPie ? 'varying float vPie;' : '',
           'uniform float uEstiloZelda;',
           'varying float vNubeSombra;'
         ].join('\n'))
         .replace('#include <color_fragment>', [
           '#include <color_fragment>',
           'diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.74, 0.80, 0.90), clamp(vNubeSombra, 0.0, 0.85));',
+          sombraPie ? 'diffuseColor.rgb *= mix(0.42, 1.0, smoothstep(0.0, 0.55, vPie));' : '',
           'if (uEstiloZelda > 0.01) {',
           '\tfloat lZ = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));',
           '\tdiffuseColor.rgb = mix(diffuseColor.rgb, clamp(vec3(lZ) + (diffuseColor.rgb - vec3(lZ)) * 1.24, 0.0, 1.25) * vec3(1.03, 1.05, 0.94), uEstiloZelda * 0.72);',
@@ -1306,6 +1317,13 @@
     mesh.frustumCulled = false;
     mesh.receiveShadow = !esLejana;
     mesh.castShadow = false;
+    if (opts.sombra === 'reales' && !esLejana) {
+      const dm = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: tex, alphaTest, side: THREE.DoubleSide });
+      dm.onBeforeCompile = verticePradera;
+      dm.customProgramCacheKey = () => 'pradera-atlas-sombra-' + meta.id;
+      mesh.customDepthMaterial = dm;
+      mesh.castShadow = true;
+    }
     mesh.userData = Object.assign(mesh.userData || {}, {
       sinSombra: true,
       atlasTipo: meta.id,
