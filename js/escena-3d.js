@@ -561,9 +561,35 @@ registrarDibujo('gema', (el) => {
 // zócalo de piedra, puerta con dintel, ventanas con contraventanas y alguna maceta, y una cornisa de tejas bajo la azotea.
 // Todo lo que sobresale lo hace menos de 0,3 m y por debajo de la azotea: el sólido (esc.juego.solidos) es la caja.
 const VERDES = ['#3f5a3a', '#2f4f6a', '#6a3b2a', '#4a4a4a', '#7a5a2a'];
+// Detalle de una azotea (solo se ve; el sólido de la casa es su caja hasta H): pretil bajo en el borde y, en las esquinas
+// (fuera del centro, por donde se salta), macetas, una chimenea, un depósito de agua o un tendedero, según la casa
+function azotea(g, p, h, piedraClara, madera) {
+  const A = p.ancho, F = p.fondo, H = p.alto, rnd = E.mulberry32(h || 1);
+  const pretil = matFoto('piedra/t05', '#e6e0d6');
+  for (const [w, d, x, z] of [[A + 0.2, 0.16, 0, F / 2 + 0.02], [A + 0.2, 0.16, 0, -F / 2 - 0.02], [0.16, F + 0.2, A / 2 + 0.02, 0], [0.16, F + 0.2, -A / 2 - 0.02, 0]]) {
+    const m = malla(uvEnMetros(new THREE.BoxGeometry(w, 0.22, d), 1), pretil); m.position.set(x, H + 0.11, z); g.add(m);
+  }
+  const esquinas = [[1, 1], [-1, 1], [1, -1], [-1, -1]].sort(() => rnd() - 0.5), en = (e, m) => [e[0] * (A / 2 - m), e[1] * (F / 2 - m)];
+  const barro = new THREE.MeshStandardMaterial({ color: '#9a5232', roughness: 0.9 }), verde = new THREE.MeshStandardMaterial({ color: '#4a7a32', roughness: 0.9 });
+  const extras = ['chimenea', 'deposito', 'tendedero', 'macetas', 'macetas'].sort(() => rnd() - 0.5).slice(0, 2 + Math.floor(rnd() * 2));
+  extras.forEach((tipo, k) => {
+    const e = esquinas[k % 4];
+    if (tipo === 'chimenea') { const [x, z] = en(e, 0.45); const c = malla(uvEnMetros(new THREE.BoxGeometry(0.55, 1.1, 0.55), 1), piedraClara); c.position.set(x, H + 0.55, z); g.add(c);
+      const t = malla(new THREE.BoxGeometry(0.7, 0.1, 0.7), matFoto(p.cubierta || 'tejados/t01', '#ffffff')); t.position.set(x, H + 1.2, z); g.add(t); }
+    else if (tipo === 'deposito') { const [x, z] = en(e, 0.6); const d = malla(new THREE.CylinderGeometry(0.45, 0.45, 0.9, 14), new THREE.MeshStandardMaterial({ color: '#8f9aa0', metalness: 0.5, roughness: 0.4 })); d.position.set(x, H + 0.65, z); g.add(d);
+      for (const sx of [-1, 1]) { const pata = malla(new THREE.BoxGeometry(0.08, 0.2, 0.7), madera); pata.position.set(x + sx * 0.25, H + 0.1, z); g.add(pata); } }
+    else if (tipo === 'tendedero') { const [x, z] = en(e, 0.25), L = Math.min(2.2, F * 0.45);
+      for (const sz of [0, -Math.sign(e[1]) * L]) { const po = malla(new THREE.CylinderGeometry(0.03, 0.03, 1.5, 5), madera); po.position.set(x, H + 0.75, z + sz); g.add(po); }
+      const COL = ['#e8e2d4', '#b5653a', '#5a6e7a', '#c9b45a'];
+      for (let i = 0; i < 3; i++) { const ropa = malla(new THREE.PlaneGeometry(0.45, 0.5), new THREE.MeshStandardMaterial({ color: COL[(h + i) % 4], side: THREE.DoubleSide, roughness: 0.95 }), false); ropa.rotation.y = Math.PI / 2; ropa.position.set(x, H + 1.2, z - Math.sign(e[1]) * L * (i + 0.7) / 3.4); g.add(ropa); } }
+    else for (let i = 0; i < 2; i++) { const [x, z] = en(e, 0.3 + i * 0.45); const m = malla(new THREE.CylinderGeometry(0.17, 0.13, 0.28, 10), barro); m.position.set(e[0] > 0 ? x : x, H + 0.14, i ? z : z - Math.sign(e[1]) * 0.45 + Math.sign(e[1]) * 0.45); m.position.x = e[0] * (A / 2 - 0.3 - i * 0.45); g.add(m);
+      const pl = malla(new THREE.SphereGeometry(0.24, 8, 6), verde); pl.position.copy(m.position).setY(H + 0.38); g.add(pl); }
+  });
+}
 registrarDibujo('casa', (el) => {
   const p = el.props, g = new THREE.Group(), A = p.ancho, F = p.fondo, H = p.alto, h = E.hashTexto(el.id);
-  const muros = malla(uvEnMetros(new THREE.BoxGeometry(A, H + 0.5, F).translate(0, (H - 0.5) / 2, 0), 1.6), matFoto(p.pared || 'piedra/t07', '#ffffff'));
+  const Hm = p.tejado === 'dos_aguas' ? H : H - 0.06; // (con azotea, los muros acaban bajo la losa: sin caras a la misma altura que parpadeen)
+  const muros = malla(uvEnMetros(new THREE.BoxGeometry(A, Hm + 0.5, F).translate(0, (Hm - 0.5) / 2, 0), 1.6), matFoto(p.pared || 'piedra/t07', '#ffffff'));
   g.add(muros);
   // zócalo de piedra a media altura de la puerta
   const zocalo = malla(uvEnMetros(new THREE.BoxGeometry(A + 0.08, Math.min(0.9, H * 0.3) + 0.5, F + 0.08).translate(0, (Math.min(0.9, H * 0.3) - 0.5) / 2, 0), 1.2), matFoto('piedra/t05', '#d8d2c8'));
@@ -580,10 +606,14 @@ registrarDibujo('casa', (el) => {
     tej.position.y = H; g.add(tej);
   } else {
     // azotea: losa clara con cornisa y, por debajo, un faldón de tejas de 0,25 m (tejaroz)
-    const losa = malla(uvEnMetros(new THREE.BoxGeometry(A + 0.2, 0.18, F + 0.2), 1.5), piedraClara);
-    losa.position.y = H - 0.09; g.add(losa);
+    // el suelo de la azotea cambia de una casa a otra (losas de piedra, baldosas, ladrillo); su cara de arriba está en H
+    const SUELOS_AZOTEA = ['piedra/t02', 'mlosa/t02', 'msuelo/t03', 'msuelo/t04', 'msuelo/t06', 'mlosa/t04'];
+    const suelo = matFoto(SUELOS_AZOTEA[h % SUELOS_AZOTEA.length], '#ffffff');
+    const losa = malla(uvEnMetros(new THREE.BoxGeometry(A + 0.2, 0.2, F + 0.2), 1.5), suelo);
+    losa.position.y = H - 0.1; g.add(losa);
     const tejaroz = malla(uvEnMetros(new THREE.BoxGeometry(A + 0.5, 0.22, F + 0.5), 1.2), matFoto(p.cubierta || 'tejados/t01', '#ffffff'));
-    tejaroz.position.y = H - 0.38; tejaroz.rotation.x = 0; g.add(tejaroz);
+    tejaroz.position.y = H - 0.38; g.add(tejaroz);
+    azotea(g, p, h, piedraClara, madera);
   }
   if (H >= 2.4) {
     // fachada (+z local): puerta con dintel de piedra; ventanas con contraventanas en las plantas que quepan
@@ -783,6 +813,151 @@ registrarDibujo('andamio', (el) => {
   return g;
 });
 registrarDibujo('solar', () => new THREE.Group());
+// Entrada apilada (cajas, barriles, pacas, carro con toldo, porche, pozo, muro de huerto, balcón): cada pieza ocupa su caja
+// (ancho × fondo, del suelo a su alto) y lo de arriba está justo a esa altura, que es por donde se pisa
+const MAT_AP = {};
+const matAp = (k, o) => MAT_AP[k] || (MAT_AP[k] = new THREE.MeshStandardMaterial(o));
+registrarDibujo('apilado', (el, ctx) => {
+  const g = new THREE.Group(), r = (el.rotY || 0) * DEG, c = Math.cos(r), sn = Math.sin(r);
+  const madera = matFoto('madera/t03', '#ffffff'), tablas = matFoto('madera/t08', '#ffffff'), piedra = matFoto('piedra/t05', '#ffffff'), hierro = matAp('hierro', { color: '#33302c', metalness: 0.6, roughness: 0.5 });
+  const caja = (w, h, d, m, x, y, z) => { const b = malla(uvEnMetros(new THREE.BoxGeometry(w, h, d), 1), m); b.position.set(x, y, z); return b; };
+  const TELAS = ['#b5653a', '#e8e2d4', '#5a6e7a', '#a83a3a', '#6a8a4a'];
+  el.props.piezas.forEach((q, k) => {
+    const dx = q.x - el.x, dz = q.z - el.z, p = new THREE.Group();
+    p.position.set(dx * c - dz * sn, 0, dx * sn + dz * c);
+    const W = q.ancho, F = q.fondo, H = q.alto, h = E.hashTexto(el.id + k);
+    switch (q.aspecto) {
+      case 'caja': { // cajas de madera apiladas hasta la altura
+        const n = Math.max(1, Math.round(H / 0.75)), hh = H / n;
+        for (let i = 0; i < n; i++) { const b = caja(W - (i % 2) * 0.08, hh - 0.02, F - (i % 2) * 0.08, i % 2 ? madera : tablas, 0, hh * (i + 0.5), 0); b.rotation.y = (i % 2 ? 0.04 : -0.03); p.add(b);
+          for (const sz of [-1, 1]) p.add(caja(W + 0.02, 0.06, 0.05, hierro, 0, hh * (i + 0.5), sz * (F / 2 - 0.02))); }
+        break;
+      }
+      case 'barril': { // barriles de pie, con aros, que llenan la pieza; encima, una tapa de tablas a la altura
+        const nx = Math.max(1, Math.round(W / 0.75)), nz = Math.max(1, Math.round(F / 0.75)), rr = Math.min(W / nx, F / nz) / 2 - 0.02;
+        for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) { const x = -W / 2 + (i + 0.5) * W / nx, z = -F / 2 + (j + 0.5) * F / nz;
+          const b = malla(new THREE.CylinderGeometry(rr * 0.92, rr * 0.92, H - 0.06, 12), madera); b.position.set(x, (H - 0.06) / 2, z); p.add(b);
+          for (const y of [0.2, 0.5, 0.8]) { const a = malla(new THREE.TorusGeometry(rr * 0.95, 0.025, 4, 14), hierro, false); a.rotation.x = Math.PI / 2; a.position.set(x, (H - 0.06) * y, z); p.add(a); } }
+        p.add(caja(W, 0.06, F, tablas, 0, H - 0.03, 0)); break;
+      }
+      case 'paca': { const paja = matAp('paja', { color: '#d6b45a', roughness: 1 }), n = Math.max(1, Math.round(H / 0.5)), hh = H / n;
+        for (let i = 0; i < n; i++) { p.add(caja(W, hh - 0.02, F, paja, (i % 2 ? 0.05 : -0.05), hh * (i + 0.5), 0));
+          for (const sx of [-0.25, 0.25]) p.add(caja(0.03, hh, F + 0.02, matAp('cuerdaPaja', { color: '#8a6a3a' }), sx * W, hh * (i + 0.5), 0)); }
+        break;
+      }
+      case 'carro': { // plataforma del carro a la altura, ruedas y varas
+        p.add(caja(W, 0.12, F, tablas, 0, H - 0.06, 0));
+        for (const sx of [-1, 1]) p.add(caja(0.08, 0.35, F, madera, sx * (W / 2 - 0.04), H + 0.12, 0));
+        for (const sx of [-1, 1]) for (const sz of [-0.3, 0.3]) { const rd = malla(new THREE.CylinderGeometry(H * 0.45, H * 0.45, 0.1, 16), madera); rd.rotation.z = Math.PI / 2; rd.position.set(sx * (W / 2 + 0.06), H * 0.45, sz * F); p.add(rd); }
+        for (const sx of [-0.3, 0.3]) { const v = caja(0.08, 0.08, 1.8, madera, sx * W, H * 0.55, -F / 2 - 0.8); v.rotation.x = -0.25; p.add(v); }
+        break;
+      }
+      case 'toldo': case 'tejadillo': { // tejadillo (de tejas) o toldo (de tela) sobre cuatro palos, plano por arriba
+        const techo = q.aspecto === 'toldo' ? matAp('tela' + (h % 5), { color: TELAS[h % 5], roughness: 0.95 }) : matFoto('tejados/t01', '#ffffff');
+        p.add(caja(W, 0.12, F, techo, 0, H - 0.06, 0));
+        for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const po = malla(new THREE.CylinderGeometry(0.06, 0.07, H - 0.12, 6), madera); po.position.set(sx * (W / 2 - 0.12), (H - 0.12) / 2, sz * (F / 2 - 0.12)); p.add(po); }
+        if (q.aspecto === 'toldo') for (let i = 0; i < 6; i++) p.add(caja(W / 6 - 0.01, 0.25, 0.02, matAp('tela' + ((h + i) % 5), { color: TELAS[(h + i) % 5], roughness: 0.95 }), -W / 2 + (i + 0.5) * W / 6, H - 0.24, -F / 2));
+        break;
+      }
+      case 'brocal': { // pozo: brocal de piedra a la altura, con agua dentro
+        const b = malla(uvEnMetros(new THREE.CylinderGeometry(Math.min(W, F) / 2, Math.min(W, F) / 2 + 0.05, H, 14), 1), piedra); b.position.y = H / 2; p.add(b);
+        const ag = new THREE.Mesh(new THREE.CircleGeometry(Math.min(W, F) / 2 - 0.15, 14).rotateX(-Math.PI / 2), matAp('aguaPozo', { color: '#1e2a2e', roughness: 0.1 })); ag.position.y = H + 0.01; p.add(ag);
+        break;
+      }
+      case 'muro': p.add(caja(W, H, F, matFoto('piedra/t01', '#e6e0d6'), 0, H / 2, 0)); p.add(caja(W + 0.1, 0.1, F + 0.1, piedra, 0, H - 0.05, 0)); break;
+      case 'peldano': p.add(caja(W, H, F, piedra, 0, H / 2, 0)); break;
+      case 'balcon': { // balcón de madera pegado a la fachada, con barandilla por fuera y ménsulas
+        p.add(caja(W, 0.12, F, tablas, 0, H - 0.06, 0));
+        for (const sx of [-1, 1]) { const m = caja(0.1, 0.5, F * 0.8, madera, sx * (W / 2 - 0.2), H - 0.35, 0); m.rotation.x = 0.4; p.add(m); }
+        const deLado = el.props.lado === 'costado'; // de costado se sube de lado (eje x): las barandillas, delante y detrás
+        for (const sx of [-1, 1]) {
+          if (deLado) { p.add(caja(W, 0.06, 0.06, madera, 0, H + 0.9, sx * (F / 2 - 0.03))); for (let i = 0; i <= 4; i++) p.add(caja(0.05, 0.9, 0.05, madera, -W / 2 + i * W / 4, H + 0.45, sx * (F / 2 - 0.03))); }
+          else { p.add(caja(0.06, 0.06, F, madera, sx * (W / 2 - 0.03), H + 0.9, 0)); for (let i = 0; i <= 3; i++) p.add(caja(0.05, 0.9, 0.05, madera, sx * (W / 2 - 0.03), H + 0.45, -F / 2 + i * F / 3)); }
+        }
+        break;
+      }
+      default: p.add(caja(W, H, F, madera, 0, H / 2, 0));
+    }
+    g.add(p);
+  });
+  return g;
+});
+// Peligros y enemigos (mundo pequeño): se mueven con Escenario.estadoPeligro(el, t), la misma función que usa el juego
+const MAT_PE = {};
+const matPe = (k, o) => MAT_PE[k] || (MAT_PE[k] = new THREE.MeshStandardMaterial(o));
+const COLOR_BICHO = { escarabajo: ['#2f4a2a', '#7a9a3a'], erizo: ['#6a4a2c', '#3a2a1a'], escorpion: ['#b8874a', '#6a4a24'], escarabajo_hielo: ['#7ab0d0', '#e8f4ff'], salamandra: ['#3a1a14', '#ff6a1a'] };
+function bicho(p) {
+  const g = new THREE.Group(), [c1, c2] = COLOR_BICHO[p.aspecto] || COLOR_BICHO.escarabajo, R = p.radio, H = p.alto;
+  const cuerpo = matPe('b1' + c1, { color: c1, roughness: 0.35, metalness: 0.15 }), detalle = matPe('b2' + c2, { color: c2, roughness: 0.6, emissive: p.aspecto === 'salamandra' ? c2 : '#000000', emissiveIntensity: p.aspecto === 'salamandra' ? 0.8 : 0 });
+  const b = malla(new THREE.SphereGeometry(1, 16, 10), cuerpo); b.scale.set(R * 0.85, H * 0.42, R); b.position.y = H * 0.45; g.add(b);
+  const cab = malla(new THREE.SphereGeometry(1, 12, 8), detalle); cab.scale.set(R * 0.45, H * 0.28, R * 0.4); cab.position.set(0, H * 0.42, R * 0.95); g.add(cab);
+  for (const sx of [-1, 1]) { const o = malla(new THREE.SphereGeometry(R * 0.09, 8, 6), matPe('ojo', { color: '#111111', roughness: 0.2 })); o.position.set(sx * R * 0.2, H * 0.5, R * 1.25); g.add(o); }
+  if (p.aspecto === 'erizo') for (let k = 0; k < 40; k++) { const u = Math.acos(1 - 1.4 * ((k + 0.5) / 40)), v = k * 2.4; const c = malla(new THREE.ConeGeometry(R * 0.07, R * 0.45, 5), detalle, false);
+    const d = new THREE.Vector3(Math.sin(u) * Math.cos(v), Math.cos(u), Math.sin(u) * Math.sin(v) * 0.9 - 0.1).normalize(); c.position.set(d.x * R * 0.85, H * 0.45 + d.y * H * 0.42, d.z * R); c.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d); g.add(c); }
+  else for (let k = 0; k < 6; k++) { const sx = k % 2 ? 1 : -1, z = (Math.floor(k / 2) - 1) * R * 0.55; const l = malla(new THREE.CylinderGeometry(R * 0.05, R * 0.04, R * 0.9, 5), detalle, false); l.position.set(sx * R * 0.95, H * 0.22, z); l.rotation.z = sx * 1.1; g.add(l); }
+  if (p.aspecto === 'escorpion') { let y = H * 0.55, z = -R * 0.9; for (let k = 0; k < 5; k++) { const sg = malla(new THREE.SphereGeometry(R * (0.22 - k * 0.02), 8, 6), cuerpo); y += H * 0.16; z -= R * (k < 3 ? 0.22 : -0.1); sg.position.set(0, y, z); g.add(sg); }
+    for (const sx of [-1, 1]) { const pz = malla(new THREE.SphereGeometry(1, 8, 6), detalle); pz.scale.set(R * 0.22, R * 0.12, R * 0.32); pz.position.set(sx * R * 0.55, H * 0.35, R * 1.45); g.add(pz); } }
+  return g;
+}
+function bolaRodante(p) {
+  const R = p.radio;
+  if (p.aspecto === 'roca' || p.aspecto === 'roca_lava') { const m = malla(geoRocaForma('canto', 1), p.aspecto === 'roca_lava' ? matPe('lava', { color: '#2a2220', roughness: 0.9, emissive: '#ff4a10', emissiveIntensity: 0.08 }) : materialRoca('granito')); m.scale.setScalar(R * 1.1); return m; }
+  if (p.aspecto === 'bola_nieve') return malla(new THREE.IcosahedronGeometry(R, 2), matPe('nieve', { color: '#f4f8ff', roughness: 0.85 }));
+  if (p.aspecto === 'rodadora') return new THREE.Mesh(new THREE.IcosahedronGeometry(R, 2), matPe('rodadora', { color: '#9a7a4a', wireframe: true }));
+  const g = new THREE.Group(), cuerpo = malla(new THREE.SphereGeometry(R * 0.8, 14, 10), matPe('castana', { color: '#7a9a3a', roughness: 0.7 })); g.add(cuerpo);
+  for (let k = 0; k < 60; k++) { const u = Math.acos(1 - 2 * (k + 0.5) / 60), v = k * 2.4, d = new THREE.Vector3(Math.sin(u) * Math.cos(v), Math.cos(u), Math.sin(u) * Math.sin(v)); const c = malla(new THREE.ConeGeometry(R * 0.06, R * 0.4, 4), matPe('puas', { color: '#a8b84a' }), false); c.position.copy(d).multiplyScalar(R * 0.85); c.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d); g.add(c); }
+  return g;
+}
+const COLOR_PINCHO = { madera: '#8a6a44', cactus: '#5a7a3a', hielo: '#bfe4ff', obsidiana: '#1d1a24' };
+registrarDibujo('peligro', (el, ctx) => {
+  const p = el.props, g = new THREE.Group(), y0 = ctx.baseY, rel = (x, y, z) => new THREE.Vector3(x - el.x, y - y0, z - el.z);
+  if (p.clase === 'patrulla') {
+    const b = bicho(p); g.add(b);
+    const ang = Math.atan2(p.movimiento.eje[0], p.movimiento.eje[2]);
+    g.userData.animar = t => { const e = E.estadoPeligro(el, t); b.position.copy(rel(e.x, e.y - p.alto / 2, e.z)); b.rotation.y = ang + e.giro; b.position.y += Math.abs(Math.sin(t * 9)) * 0.04; };
+  } else if (p.clase === 'rodante') {
+    const A = p.puntos[0], Z = p.puntos[p.puntos.length - 1], dir = new THREE.Vector3(Z.x - A.x, 0, Z.z - A.z).normalize(), eje = new THREE.Vector3(0, 1, 0).cross(dir).normalize();
+    let b;
+    if (p.ancho) { // tronco de lado a lado (props.ancho), que rueda sobre su eje
+      b = new THREE.Group();
+      const mt = p.aspecto === 'tronco_helado' ? matPe('troncoHielo', { color: '#cfe4f4', roughness: 0.35 }) : p.aspecto === 'tronco_ardiente' ? matPe('troncoArde', { color: '#2a1a12', roughness: 0.9, emissive: '#ff5a10', emissiveIntensity: 0.25 }) : matFoto('madera/t08', '#ffffff');
+      const t = malla(uvEnMetros(new THREE.CylinderGeometry(p.radio, p.radio, p.ancho, 14), 1), mt); t.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), eje); b.add(t);
+      for (const sx of [-1, 1]) { const tapa = malla(new THREE.CircleGeometry(p.radio * 0.98, 14), matFoto('madera/t02', '#ffffff')); tapa.position.copy(eje).multiplyScalar(sx * (p.ancho / 2 + 0.005)); tapa.lookAt(eje.clone().multiplyScalar(sx * 10)); b.add(tapa); }
+    } else b = bolaRodante(p);
+    g.add(b);
+    g.userData.animar = t => { const e = E.estadoPeligro(el, t); b.visible = e.visible; if (!e.visible) return; b.position.copy(rel(e.x, e.y, e.z)); b.quaternion.setFromAxisAngle(eje, e.giro); };
+  } else if (p.clase === 'pinchos') {
+    const pin = new THREE.Group(), col = COLOR_PINCHO[p.aspecto] || COLOR_PINCHO.madera, mt = matPe('pin' + col, { color: col, roughness: p.aspecto === 'hielo' ? 0.15 : 0.6, metalness: p.aspecto === 'obsidiana' ? 0.3 : 0, transparent: p.aspecto === 'hielo', opacity: p.aspecto === 'hielo' ? 0.85 : 1 });
+    const nx = Math.max(2, Math.round(p.ancho / 0.35)), nz = Math.max(2, Math.round(p.fondo / 0.35));
+    for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) { const c = malla(new THREE.ConeGeometry(0.13, p.alto * (0.8 + ((i * 7 + j * 3) % 5) * 0.08), 5), mt); c.position.set(-p.ancho / 2 + (i + 0.5) * p.ancho / nx, p.alto / 2, -p.fondo / 2 + (j + 0.5) * p.fondo / nz); pin.add(c); }
+    const base = malla(new THREE.BoxGeometry(p.ancho + 0.2, 0.08, p.fondo + 0.2), matPe('basePin', { color: '#3a332c', roughness: 0.9 })); base.position.y = 0.02; g.add(base, pin);
+    if (p.ciclo) g.userData.animar = t => { const c = p.ciclo, u = ((t / c.periodo + (c.fase || 0)) % 1 + 1) % 1, fuera = u < c.fuera, aviso = !fuera && (1 - u) * c.periodo < 0.35;
+      const obj = fuera ? 0 : aviso ? -p.alto * 0.7 : -p.alto * 1.05; pin.position.y += (obj - pin.position.y) * 0.5; };
+  } else if (p.clase === 'pendulo') {
+    const plano = new THREE.Vector3(p.plano[0], 0, p.plano[2]), piv = rel(p.pivote.x, p.pivote.y, p.pivote.z), madera = matFoto('madera/t08', '#ffffff');
+    const pie = piv.clone().addScaledVector(plano, p.poste || 6), altoPoste = piv.y + 0.4;
+    const poste = malla(new THREE.CylinderGeometry(0.22, 0.28, altoPoste, 8), madera); poste.position.set(pie.x, altoPoste / 2, pie.z); g.add(poste);
+    const viga = malla(new THREE.BoxGeometry(0.3, 0.3, (p.poste || 6) + 0.6), madera); viga.position.copy(piv.clone().addScaledVector(plano, (p.poste || 6) / 2)).setY(piv.y + 0.25); viga.lookAt(viga.position.clone().add(plano).setY(viga.position.y)); g.add(viga);
+    const brazo = new THREE.Group(); brazo.position.copy(piv); g.add(brazo);
+    const cuerda = malla(new THREE.CylinderGeometry(0.05, 0.05, p.largo, 6), matPe('cuerda', { color: '#5a4a34' }), false); cuerda.position.y = -p.largo / 2; brazo.add(cuerda);
+    const tg = new THREE.Vector3(0, 1, 0).cross(plano).normalize();
+    let cabeza;
+    if (p.aspecto === 'hacha') { cabeza = malla(new THREE.BoxGeometry(0.12, 1.1, 1.3), matPe('acero', { color: '#8a8f96', metalness: 0.8, roughness: 0.3 })); cabeza.lookAt(plano); }
+    else { cabeza = malla(uvEnMetros(new THREE.CylinderGeometry(p.radio, p.radio, 2 * p.radio + 0.2, 12), 1), p.aspecto === 'tronco_helado' ? matPe('hielo2', { color: '#d8ecff', roughness: 0.3 }) : madera); cabeza.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), tg); }
+    cabeza.position.y = -p.largo; brazo.add(cabeza);
+    const ejeGiro = new THREE.Vector3(0, -1, 0).cross(plano).normalize();
+    g.userData.animar = t => { const e = E.estadoPeligro(el, t); brazo.quaternion.setFromAxisAngle(ejeGiro, e.giro); };
+  } else if (p.clase === 'llamarada') {
+    for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2, m = malla(geoRocaForma('canto', k % 3), matPe('lava', { color: '#2a2220', roughness: 0.9, emissive: '#ff4a10', emissiveIntensity: 0.08 })); m.scale.setScalar(0.35 + (k % 3) * 0.08); m.position.set(Math.cos(a) * p.radio, 0.1, Math.sin(a) * p.radio); g.add(m); }
+    const brasa = new THREE.Mesh(new THREE.CircleGeometry(p.radio * 0.9, 16).rotateX(-Math.PI / 2), matPe('brasa', { color: '#401008', emissive: '#ff5a10', emissiveIntensity: 1.2 })); brasa.position.y = 0.05; g.add(brasa);
+    const fuego = new THREE.Mesh(new THREE.ConeGeometry(p.radio, 1, 14, 1, true).translate(0, 0.5, 0), new THREE.MeshBasicMaterial({ color: '#ffb03a', transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+    const nucleo = new THREE.Mesh(new THREE.ConeGeometry(p.radio * 0.55, 1, 10, 1, true).translate(0, 0.5, 0), new THREE.MeshBasicMaterial({ color: '#fff2b0', transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
+    g.add(fuego, nucleo);
+    g.userData.animar = t => { const e = E.estadoPeligro(el, t), h = e.activo ? p.alto * (0.9 + Math.sin(t * 23) * 0.1) : 0.001; fuego.scale.set(1 + Math.sin(t * 17) * 0.06, h, 1); nucleo.scale.set(1, h * 0.7, 1); fuego.visible = nucleo.visible = e.activo; brasa.material.emissiveIntensity = e.activo ? 1.6 : 0.7 + Math.sin(t * 5) * 0.2; };
+  }
+  if (g.userData.animar) g.userData.animar(ctx.tiempo ? ctx.tiempo() : 0);
+  return g;
+});
 // Adornos (solo se ven): con las fotos de la biblioteca y colores apagados. Los de detalle 2 no se dibujan en calidad baja.
 const MAT_AD = {};
 const matAd = (k, f) => MAT_AD[k] || (MAT_AD[k] = f());

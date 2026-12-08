@@ -126,7 +126,7 @@ function comprobarRuta(esc) {
     for (const k of ['x', 'z']) assert.strictEqual(Math.round(q[k] * 100) / 100, q[k], 'redondeo a cm');
   });
   assert.ok(j.ruta.filter(q => q.y !== null).length > j.ruta.length * 0.4, 'la ruta tiene suelo (null: tajos y agua)');
-  const TIPOS_SALTO = ['grieta', 'abismo', 'pilares', 'rio', 'poza', 'muro', 'escalon', 'tejados', 'moviles', 'trampolin', 'geiser', 'tirolina', 'nado', 'pared', 'tobogan', 'planeo', 'acceso', 'andamio'];
+  const TIPOS_SALTO = ['grieta', 'abismo', 'pilares', 'rio', 'poza', 'muro', 'escalon', 'tejados', 'moviles', 'trampolin', 'geiser', 'tirolina', 'nado', 'pared', 'tobogan', 'planeo', 'acceso', 'andamio', 'apilado'];
   for (const sa of j.saltos) {
     assert.ok(TIPOS_SALTO.includes(sa.tipo), sa.tipo);
     for (const p of [sa.desde, sa.hasta]) for (const k of ['x', 'y', 'z']) assert.strictEqual(typeof p[k], 'number');
@@ -249,7 +249,15 @@ test('mundo pequeño: jugable, tejados con sólidos, tres gemas alcanzables y el
     assert.strictEqual(st.length, casas.length, 'de tejado en tejado y del último al muro');
     // a la primera casa se sube por su acceso (rampa, escalera, escalera de mano o andamio), desde la calle
     const acc = j.saltos.find(s => s.tipo === 'acceso');
-    assert.ok(acc && ['rampa', 'escalera', 'escalera_mano', 'andamio'].includes(acc.medio), msg + ': sin acceso');
+    assert.ok(acc && ['rampa', 'escalera', 'escalera_mano', 'andamio', 'cajas', 'carro', 'porche', 'pacas', 'huerto', 'pozo', 'balcon'].includes(acc.medio), msg + ': sin acceso');
+    assert.ok(['frente', 'costado', 'esquina'].includes(acc.lado));
+    const ap = esc.elementos.find(e => e.tipo === 'apilado');
+    if (ap) { // piezas apiladas: peldaños de ≤ 2,1 m sin hueco, cada pieza con su sólido, y la última a la altura de la azotea
+      const pasos = j.saltos.filter(s => s.tipo === 'apilado');
+      assert.strictEqual(pasos.length, ap.props.piezas.length + 1);
+      assert.ok(pasos.every(s => s.subida <= 2.1 + 1e-9 && s.distancia <= 0.6 + 1e-9 && E.saltoCabe(s, j.habilidades)), msg + ': peldaños de la entrada');
+      assert.ok(ap.props.piezas.every((q, k) => j.solidos.some(so => so.id === ap.id + ':' + k)));
+    }
     assert.ok(acc.subida >= 3.5 && Math.abs(acc.hasta.y - j.solidos.find(so => so.id === casas[0].id).arriba) < 0.05, 'el acceso llega a la primera azotea');
     if (acc.medio === 'andamio') assert.ok(j.saltos.filter(s => s.tipo === 'andamio').every(s => s.distancia === 0 && s.subida <= 2));
     if (acc.medio === 'rampa' || acc.medio === 'escalera') assert.ok(j.solidos.some(so => so.forma === 'rampa' && Math.abs(so.arriba - so.abajo - acc.subida) < 0.05));
@@ -282,8 +290,9 @@ test('mundo pequeño: jugable, tejados con sólidos, tres gemas alcanzables y el
   }
 });
 
-test('mundo pequeño: la ruta da la vuelta a la montaña del centro', () => {
-  const esc = E.crear({ plantilla: 'plataformas', semilla: 77, mundo: true, dificultad: 0.7 });
+test('mundo pequeño, forma espiral: la ruta da la vuelta a la montaña del centro', () => {
+  const esc = E.crear({ plantilla: 'plataformas', semilla: 77, mundo: true, dificultad: 0.7, forma: 'espiral' });
+  assert.strictEqual(esc.juego.forma, 'espiral');
   const r = esc.juego.ruta, cx = r.reduce((a, q) => a + q.x, 0) / r.length, cz = r.reduce((a, q) => a + q.z, 0) / r.length;
   let giro = 0;
   for (let i = 1; i < r.length; i++) { let da = Math.atan2(r[i].z - cz, r[i].x - cx) - Math.atan2(r[i - 1].z - cz, r[i - 1].x - cx); da = (da + 3 * Math.PI) % (2 * Math.PI) - Math.PI; giro += da; }
@@ -376,4 +385,78 @@ test('envolventes de las habilidades', () => {
   assert.ok(E.saltoCabe(sa('grieta', 7.5, 0), ['salto_largo']) && !E.saltoCabe(sa('grieta', 7.5, 0), []));
   assert.ok(E.saltoCabe(sa('grieta', 7.2, 0), ['doble_salto']), 'el doble salto también vale para un salto largo');
   assert.ok(E.saltoCabe(sa('pared', 3, 12, { ancho: 3.2 }), ['salto_pared']) && !E.saltoCabe(sa('pared', 3, 12, { ancho: 4.5 }), ['salto_pared']));
+});
+
+test('mundo pequeño: semillas lejanas dan comienzos, finales y cumbres distintos', () => {
+  const finales = new Set(), comienzos = new Set(), formas = new Set();
+  for (let k = 0; k < 12; k++) {
+    const j = E.crear({ plantilla: 'plataformas', semilla: 1000 + k * 48611, dificultad: 0.5, mundo: true, id: 'v' }).juego;
+    const noL = j.tramos.filter(t => t.tipo !== 'llano'), i = noL.findIndex(t => t.tipo === 'tejados');
+    finales.add(noL.slice(-3).map(t => t.tipo).join('>'));
+    comienzos.add(noL.slice(i + 1, i + 4).map(t => t.tipo).join('>'));
+    formas.add(j.tramos[j.tramos.length - 1].cumbre);
+    assert.ok(j.jugable, 'semilla ' + (1000 + k * 48611));
+  }
+  assert.ok(finales.size >= 4, 'finales: ' + [...finales].join(' | '));
+  assert.ok(comienzos.size >= 4, 'comienzos: ' + [...comienzos].join(' | '));
+  assert.ok(formas.size >= 2, 'cumbres: ' + [...formas].join(' | '));
+});
+
+test('mundo pequeño: peligros y enemigos (evitables, lejos de los saltos, crecen con la dificultad)', () => {
+  const nada = E.crear({ plantilla: 'plataformas', semilla: 1000, dificultad: 0.1, mundo: true, id: 'p' });
+  assert.deepStrictEqual(nada.juego.peligros, []);
+  assert.ok(!E.crear({ plantilla: 'plataformas', semilla: 1000, dificultad: 1, id: 'p' }).juego.peligros, 'sin mundo no hay peligros');
+  const vistos = new Set();
+  for (const [bioma, nueva] of [['templado', 'patrulla'], ['otono', 'rodante'], ['desierto', 'pinchos'], ['nevado', 'pendulo'], ['volcanico', 'llamarada']]) {
+    const esc = E.crear({ plantilla: 'plataformas', semilla: 1000, bioma, dificultad: 0.9, mundo: true, id: 'p' }), j = esc.juego;
+    assert.ok(j.peligros.length >= 2, bioma + ': ' + j.peligros.length + ' peligros');
+    assert.deepStrictEqual(E.comprobarPeligros(esc, j.peligros, j.saltos), [], bioma);
+    const permitidas = E.CLASES_PELIGRO.slice(0, E.CLASES_PELIGRO.indexOf(nueva) + 1);
+    for (const p of j.peligros) {
+      vistos.add(p.clase);
+      assert.ok(permitidas.includes(p.clase), bioma + ': ' + p.clase + ' aún no toca');
+      const el = esc.elementos.find(e => e.id === p.id);
+      assert.ok(el && el.tipo === 'peligro');
+      // la función del tiempo: la patrulla no sale de a–b; el rodante desaparece al acabar; los ciclos dejan ≥ 1,2 s
+      for (let t = 0; t < 20; t += 0.05) {
+        const e = E.estadoPeligro(el, t);
+        if (p.clase === 'patrulla') assert.ok(Math.min(Math.hypot(e.x - p.a.x, e.z - p.a.z), Math.hypot(e.x - p.b.x, e.z - p.b.z)) <= Math.hypot(p.a.x - p.b.x, p.a.z - p.b.z) + 0.05);
+        if (p.clase === 'rodante' && e.visible) assert.ok(e.y >= Math.min(...p.puntos.map(q => q.y)) && e.y <= Math.max(...p.puntos.map(q => q.y)) + p.radio + 1e-6);
+      }
+      if (p.ciclo) assert.ok((1 - p.ciclo.fuera) * p.ciclo.periodo >= 1.2 - 1e-9);
+    }
+  }
+  assert.deepStrictEqual([...vistos].sort(), [...E.CLASES_PELIGRO].sort());
+  // los que no son patrullas, cada uno en un paso estrecho (tramo 'paso') que no se rodea
+  const esc = E.crear({ plantilla: 'plataformas', semilla: 1000, bioma: 'volcanico', dificultad: 0.9, mundo: true, id: 'p' }), j = esc.juego;
+  const pasos = j.tramos.filter(t => t.tipo === 'paso');
+  assert.ok(pasos.length >= 2 && pasos.every(t => ['puente', 'pasillo', 'cornisa'].includes(t.paso) && t.anchoPaso >= 3 && t.anchoPaso <= 3.6));
+  for (const p of j.peligros.filter(p => p.clase !== 'patrulla')) assert.ok(p.paso && pasos.some(t => p.s >= t.s0 && p.s <= t.s1), p.clase + ' fuera de un paso');
+  // con peligros, el nivel es el mismo que sin ellos (se ponen con otro azar sobre el nivel ya hecho)
+  const a = E.crear({ plantilla: 'plataformas', semilla: 1000, dificultad: 0.9, mundo: true, id: 'p' }), b = E.crear({ plantilla: 'plataformas', semilla: 1000, dificultad: 0.9, mundo: true, id: 'p', peligros: [] });
+  assert.deepStrictEqual(a.juego.ruta, b.juego.ruta);
+  assert.deepStrictEqual(b.juego.peligros, []);
+});
+
+test('mundo pequeño: formas de nivel (espiral, lago, valle, zigzag, cresta, terrazas), todas jugables y con pueblo', () => {
+  for (const forma of ['espiral', 'lago', 'valle', 'zigzag', 'cresta', 'terrazas']) {
+    const esc = E.crear({ plantilla: 'plataformas', semilla: 4242, mundo: true, dificultad: 0.6, bioma: 'templado', forma, id: 'f' }), j = esc.juego;
+    assert.strictEqual(j.forma, forma);
+    assert.ok(j.jugable, forma + ': ' + j.problemas.slice(0, 2).join(' | '));
+    assert.ok(esc.elementos.some(e => e.tipo === 'pueblo'), forma + ': sin pueblo');
+    if (forma === 'lago') assert.ok(esc.elementos.some(e => e.tipo === 'lago' && e.props.radio >= 35), 'lago grande en el centro del anillo');
+  }
+  // por semilla, la forma cambia (y para cada semilla es siempre la misma)
+  const formas = new Set();
+  for (let k = 0; k < 12; k++) formas.add(E.crear({ plantilla: 'plataformas', semilla: 1000 + k * 48611, mundo: true, dificultad: 0.3, id: 'f' }).juego.forma);
+  assert.ok(formas.size >= 4, [...formas].join(','));
+});
+
+test('plantilla «Mundo de plataformas»: la misma que plataformas con mundo: true', () => {
+  assert.ok(E.PLANTILLAS['mundo-plataformas']);
+  const a = E.crear({ plantilla: 'mundo-plataformas', semilla: 4242, bioma: 'otono', dificultad: 0.6, id: 'x' });
+  const b = E.crear({ plantilla: 'plataformas', mundo: true, semilla: 4242, bioma: 'otono', dificultad: 0.6, id: 'x' });
+  assert.ok(a.juego.mundo && a.juego.jugable && a.plantilla === 'mundo-plataformas');
+  assert.deepStrictEqual(a.juego.ruta, b.juego.ruta);
+  assert.deepStrictEqual(E.crear({ plantilla: 'mundo-plataformas', semilla: 4242, peligros: [], id: 'x' }).juego.peligros, []);
 });

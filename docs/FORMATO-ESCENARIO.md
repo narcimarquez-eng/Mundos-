@@ -90,9 +90,11 @@ Los puntos son de control: la línea real es una curva Catmull-Rom que pasa por 
 | `potenciador` | punto | `tipo` (`doble_salto`: pluma, `velocidad`: botas, `iman`: brújula, `planeador`: cometa) y `duracion` (s). Flota a `y` m. |
 | `escalera` | punto | Escalera de piedra adosada: `ancho` × `largo`, sube `alto` hacia su +Z local (como `rampa`), con peldaños; `textura`. Para chocar, una rampa. |
 | `escalera_mano` | punto | `ancho, alto`. (x, z) = pie de la fachada; `rotY` = hacia donde mira (el lado desde el que se sube). Se trepa empujando hacia ella y se pasa arriba al llegar. |
+| `apilado` | punto | Entrada apilada a una casa: `medio`, `lado` y `piezas: [{ x, z (centro, en el mundo), ancho, fondo (ejes del elemento, girado rotY), alto (de la calle a lo alto), aspecto }]` con `aspecto` `caja`, `barril`, `paca`, `carro`, `toldo`, `tejadillo`, `brocal`, `muro`, `peldano` o `balcon`. Se pisa lo alto de cada pieza. |
 | `andamio` | punto | `ancho × fondo` girado `rotY`; tablones de `grosor` a las alturas `niveles` (m sobre el suelo, separados ≤ 2 m), que se atraviesan desde abajo. |
 | `solar` | punto | Solar reservado (`huella`): el pueblo no pone allí casas, calles ni árboles. No se dibuja. |
 | `gema` | punto | `orden, color, tam`. Coleccionable de los desvíos del mundo pequeño (a `y` m sobre el suelo, como la moneda). |
+| `peligro` | punto | Peligro o enemigo del mundo pequeño: `clase` (`rodante`, `pinchos`, `patrulla`, `pendulo`, `llamarada`), `aspecto` (según el bioma) y los datos de su clase; ver «Peligros y enemigos». Solo se dibuja: el juego hace el choque con `Escenario.estadoPeligro`. |
 | `adorno` | punto | Decoración que solo se ve (sin sólido ni colisión): `tipo` (`valla`, `murete`, `ruina`, `carro`, `pozo`, `farol`, `tendedero`, `banderines`, `seta`, `tronco`, `hito`, `cantos`, `huesos`, `fumarola`, `cactus`), `largo` (m, para vallas, muretes, ruinas, cuerdas y troncos), `detalle` (1 siempre; 2 no se dibuja en calidad baja) y `semilla`. La plantilla de plataformas en el mundo pequeño los pone fuera de la parte pisable. |
 | `inicio` | punto | `color`. Salida del jugador, mirando a `rotY`. |
 | `meta` | punto | `ancho, alto`. Arco de meta. |
@@ -114,6 +116,40 @@ movimiento. En el instante `t` (s), con `w = 2π · (t / periodo + fase)`:
 - `circular`: centro + (`amplitud` · cos(w), 0, `amplitud` · sen(w)) (círculo horizontal).
 
 `props.cae = s`: al pisarla cae a los `s` segundos y vuelve a su sitio a los 4 s.
+
+### Peligros y enemigos
+Elementos `peligro` (solo con `mundo: true`). Su estado en el instante `t` (s desde el inicio de la partida, el mismo reloj
+que las plataformas móviles) lo da `Escenario.estadoPeligro(el, t)` → `{ visible, activo, x, y, z, giro }`, función pura que
+usan el dibujo y el juego. `frac(v) = v − ⌊v⌋`. `props.suelo` es la altura del suelo (m) en la posición del elemento.
+- **`patrulla`** (bicho que va y viene): `a`, `b` (`{x, y, z}` sobre el suelo), `vel` (m/s), `radio`, `alto`, `fase` y
+  `movimiento = { tipo: 'vaiven', eje, amplitud, periodo, fase }` con la fórmula de las plataformas: la posición del elemento es
+  el centro de `a`–`b` y, con `w = 2π · (t / periodo + fase)`, el bicho está en centro + `eje` · `amplitud` · sen(w)
+  (`eje` unitario en 3D, sigue la cuesta; `periodo = 2π · amplitud / vel`). `y` es el centro del cuerpo
+  (`suelo + eje.y · amplitud · sen(w) + alto / 2`); `giro` = 0 si va hacia `b` (cos(w) ≥ 0) y π si vuelve. Radio ≤ 0,7 m y
+  alto ≤ 1 m: se salta por encima o se rodea; si se le cae encima, rebota y el juego lo quita (por `id`).
+- **`rodante`** (roca, castaña, rodadora, bola de nieve, roca de lava): `puntos` (`[{x, y, z}]`, sobre el suelo, de arriba abajo de
+  una rampa), `largo` (m del recorrido), `radio` (≤ 0,6), `vel`, `periodo`, `fase`. Con `d = vel · frac(t / periodo + fase) · periodo`:
+  si `d > largo`, no está (`visible: false`); si no, el centro está a `d` m de `puntos[0]` por la polilínea, `radio` m por encima;
+  `giro = d / radio` (lo que ha rodado). `periodo ≥ largo / vel + 1,2`: entre una y la siguiente hay al menos 1,2 s libres.
+- **`pinchos`**: `ancho` (X local), `fondo` (Z local, a lo largo de la ruta), `alto` (0,6), `rotY` del elemento, `anchoRuta` y,
+  si salen y se esconden, `ciclo = { periodo, fuera, fase }`: activos si `frac(t / periodo + fase) < fuera` (sin `ciclo`, siempre).
+  Fijos solo si se saltan (fondo ≤ 1,6 m) o se rodean (ancho ≤ 90 % de la media anchura del camino).
+- **`pendulo`** (tronco u hacha): `pivote` (`{x, y, z}`), `largo`, `amplitud` (rad), `periodo`, `fase`, `plano` (`[dx, 0, dz]`
+  unitario, de lado a lado del camino), `radio` de la cabeza y `poste` (m del pivote al poste). Con
+  `θ = amplitud · sen(2π · (t / periodo + fase))`, la cabeza está en `pivote + plano · largo · sen θ − (0, largo · cos θ, 0)`; `giro = θ`.
+- **`llamarada`** (solo volcánico): `radio`, `alto` (del chorro), `ciclo` como los pinchos: quema mientras está activa (cilindro
+  de `radio` y `alto` desde el suelo).
+
+Las patrullas van en llanos o rampas anchos. Los demás (pinchos, llamaradas, péndulos y lo que rueda), en un **paso estrecho**
+(tramo `paso`, uno por paso), donde no se pueden rodear: `props.paso = { variante, ancho, tx, tz }` (tangente de la ruta). Los
+pinchos y la llamarada tapan todo el paso (`ancho` = `anchoPaso` + 3,2 m; `radio` = `anchoPaso` / 2 + 1,6 m): se saltan los
+pinchos o se espera a que se escondan o se apague. Lo que rueda en un paso es un tronco de lado a lado (`props.ancho`, cilindro
+de `radio` 0,45 m con el eje de lado a lado de la ruta) que baja por un paso que sube: se salta. El péndulo cuelga de una viga
+que sale de la pared (no en los puentes). A los dos lados del paso, a `anchoPaso` / 2 + 2…6 m, no hay nada que pisar: vacío
+o pared de más de 2,5 m sobre o bajo el suelo del paso. Todos están a ≥ 5 m de los dos bordes de cada salto obligatorio (y de los de las gemas), a ≥ 6 m de la
+salida, los controles, la meta, los potenciadores, lanzadores y accesos, y a ≥ 10 m unos de otros. Los ciclos dejan ≥ 1,2 s
+libres; el péndulo deja ≥ 1,2 s seguidos con la cabeza fuera del centro del camino. `Escenario.comprobarPeligros(esc, lista,
+saltos)` lo comprueba (lista vacía = bien).
 
 Opciones de la escena 3D que tocan a esto: `detalleTerreno` (`'completo'` por defecto o `'adaptativo'`: terreno por trozos con
 detalle según la distancia a la cámara; ver el README). El reloj `t` de los dibujos (plataformas, géiseres) es la opción `tiempo()` de la escena 3D (`new Escena3D({ …, tiempo: () => segundos })`;
@@ -197,9 +233,14 @@ andamio + `:` + número de tablón).
 (`cfg.rotation`), una de sus salidas va por ella y la ruta dentro de su terreno queda reservada (`huella` de la salida, las
 casas, el acceso y elementos `solar`), así que las casas del pueblo quedan a los lados, entre las de los tejados, que llevan su
 estilo (paredes y tejas). La primera casa (3,6–4,4 m) se sube por un acceso que cambia con la semilla: rampa, escalera de
-piedra, escalera de mano o andamio. En `saltos`, primero `{ tipo: 'acceso', medio: 'rampa'|'escalera'|'escalera_mano'|'andamio',
-desde (el pie, en la calle), hasta (encima de la primera azotea), distancia, subida }`; con andamio, antes, cada tablón como
-`{ tipo: 'andamio', distancia: 0, subida ≤ 2 }`. Después, de tejado en tejado y del último al muro de roca.
+piedra, escalera de mano, andamio o piezas apiladas (elemento `apilado`: `cajas` y barriles, `carro` con toldo, `porche`,
+`pacas` de paja, `huerto` (peldaños y muro), `pozo` con tejadillo o `balcon`), estas de frente, por el `costado` o en la
+`esquina` de la casa. En `saltos`, con piezas apiladas, primero cada peldaño como `{ tipo: 'apilado', medio, desde, hasta,
+distancia (de la calle a la primera, 0,6 m; entre piezas, 0: se tocan), subida ≤ 2,1 }` (de la calle a la primera pieza, de
+pieza en pieza y de la última a la azotea); con andamio, cada tablón como `{ tipo: 'andamio', distancia: 0, subida ≤ 2 }`. Luego
+`{ tipo: 'acceso', medio, lado: 'frente'|'costado'|'esquina', desde (el pie, en la calle), hasta (encima de la primera azotea),
+distancia, subida }`. Cada pieza apilada es un sólido `{ id: '<id>:<k>', forma: 'caja', … }` (el toldo, el tejadillo y el balcón,
+finos y `atravesable` desde abajo). Después, de tejado en tejado y del último al muro de roca.
 
 **`gemas`**: tres por nivel, fuera de la ruta. `desde` es el punto del eje (`s`, en la lista `ruta`) del que sale el ramal, a la
 altura del suelo; `saltos` (tipo `gema`, mismo formato) va del borde lateral del suelo a los islotes, y la gema está sobre el último.
@@ -246,8 +287,27 @@ dos paredes, de abajo a arriba entre `desde.y` y `hasta.y`); `tobogan` va de lo 
 negativa) con su `superficie` (`hielo` en la nieve, `arena` en el desierto, `barro` en los demás), que es además un
 elemento `zona_deslizar`.
 
+**`peligros`** (mundo pequeño): la lista de los peligros en el orden de la ruta, `{ id, clase, s, x, y, z, …props }` (`s`, m
+por la ruta; `y`, el suelo; con todos los datos de su clase, ver «Peligros y enemigos»). Ninguno con `dificultad < 0,15`;
+luego crecen con ella (hasta 9 con 1, según el sitio andable que haya). Cada mundo estrena una clase, como las habilidades: prado
+`patrulla`; otoño, + `rodante`; desierto, + `pinchos`; nieve, + `pendulo`; volcán, + `llamarada`. Con la opción
+`peligros: [clases]` de `Escenario.crear` se eligen a mano (`[]`, ninguno). Se ponen con su propio azar sobre el nivel ya
+comprobado: la ruta, los saltos y el decorado son los mismos con peligros que sin ellos.
+
+Plantilla **`mundo-plataformas`** («Mundo de plataformas»): la de plataformas con `mundo: true` (mismo nivel para la misma semilla y opciones).
+
+**`forma`** (mundo pequeño): la forma del nivel, elegida por la semilla (siempre la misma para cada semilla) o con la opción
+`forma` de `Escenario.crear`: `espiral` (sube en espiral alrededor de una montaña), `lago` (anillo alrededor de un lago grande),
+`valle` (serpentea de un lado a otro del valle), `zigzag` (lazos de 180° por una ladera), `cresta` (una S larga por el filo,
+con cortados más hondos) o `terrazas` (espiral cuadrada, de tramos rectos y esquinas, alrededor de una meseta). La montaña
+grande va en el centro de la espiral o de las terrazas; en las demás, en el sitio más apartado de la ruta cerca de su final.
+
+Tramo **`paso`** (mundo pequeño): 7–10 m con `anchoPaso` (3–3,6 m) de suelo llano y, a los lados, `paso: 'puente'` (vacío
+a los dos lados), `'pasillo'` (paredes de 5 m) o `'cornisa'` (pared a un lado y vacío al otro). Se anda como un llano (o una
+rampa, si sube) y lleva un peligro que no se rodea. Hay pasos (hasta 4) en los mundos que tienen peligros además de las patrullas.
+
 **`tramos`**: los trozos del recorrido, en orden: `{ tipo, s0, s1, h0, h1 }` (de `s0` a `s1` m de la ruta; altura del suelo
-al entrar y al salir). `tipo`: `llano`, `rampa`, `escalones`, `grieta`, `abismo`, `pilares`, `rio`, `poza`, `muro` o, en el mundo pequeño, `tejados`
+al entrar y al salir). En el mundo pequeño, el último (la cumbre) lleva además `cumbre`: `meseta`, `pico` o `mirador`. `tipo`: `llano`, `rampa`, `escalones`, `grieta`, `abismo`, `pilares`, `rio`, `poza`, `muro` o, en el mundo pequeño, `tejados`
 (calle con casas de azotea y, al fondo, un muro de roca a la altura `h1`), `moviles`, `trampolin`, `geiser` (lanzador al pie
 de un muro que no se sube saltando), `tirolina` (tajo largo, la ruta baja), `nado` (remanso entre paredes), `chimenea`,
 `tobogan` (la ruta baja), `escalon_alto` y `planeo` (la ruta baja).
